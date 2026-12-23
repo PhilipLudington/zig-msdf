@@ -1,9 +1,11 @@
 # Project Bugs
 <!-- format: bug 1 -->
 
-## [ ] Bug ZM-7DEG: README install address does not exist
+## [x] Bug ZM-7DEG: README install address does not exist
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 f34edcf7 (gaps 0, Philip 0)
 
 **System:** install instructions — `README.md` § Installation
 
@@ -18,3 +20,7 @@
 **Actual:** 404, checked again when this was filed on 2026-12-23.
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Fix:** The `.url` value in `README.md:24` names the `PhilipLudington` account.
+
+**Test:** none — the defect is an address in a document, and checking it needs the network. The steps to reproduce were run by hand on the new address.
