@@ -362,3 +362,45 @@ test "Font.fromFile refuses a file that never ends" {
         msdf.Font.fromFile(fixed.allocator(), "/dev/zero"),
     );
 }
+
+// ============================================================================
+// Malformed Glyph Tests
+// ============================================================================
+
+/// Parse a simple glyph whose outlines end at `end_points`. Every point is
+/// on-curve at (0, 0). Caller owns the returned shape.
+fn parseGlyphWithEndPoints(comptime end_points: []const u8) !Shape {
+    const header_size = 10;
+    const on_curve_same_position = 0x31;
+
+    comptime var glyph: []const u8 = &([_]u8{ 0, end_points.len } ++ [_]u8{0} ** (header_size - 2));
+    inline for (end_points) |end_point| glyph = glyph ++ [_]u8{ 0, end_point };
+    glyph = glyph ++ [_]u8{ 0, 0 }; // No instructions
+    glyph = glyph ++ [_]u8{on_curve_same_position} ** (@as(usize, end_points[end_points.len - 1]) + 1);
+    if (glyph.len % 2 != 0) glyph = glyph ++ [_]u8{0};
+
+    // Short loca table for one glyph: start and end, each divided by two.
+    const loca = [_]u8{ 0, 0, 0, glyph.len / 2 };
+    const data = loca ++ glyph[0..glyph.len].*;
+    return msdf.glyf.parseGlyph(std.testing.allocator, &data, 0, loca.len, 0, 1, false);
+}
+
+test "parseGlyph refuses an outline end point above the final one" {
+    try std.testing.expectError(error.InvalidFontData, parseGlyphWithEndPoints(&.{ 5, 0 }));
+}
+
+test "parseGlyph refuses an outline end point below the one before it" {
+    // Every end point fits in the 8 points, but the second outline would end
+    // before it starts.
+    try std.testing.expectError(error.InvalidFontData, parseGlyphWithEndPoints(&.{ 5, 3, 7 }));
+}
+
+test "parseGlyph refuses two equal outline end points" {
+    try std.testing.expectError(error.InvalidFontData, parseGlyphWithEndPoints(&.{ 0, 0 }));
+}
+
+test "parseGlyph loads outlines whose end points each rise by one" {
+    var shape = try parseGlyphWithEndPoints(&.{ 0, 1, 2 });
+    defer shape.deinit();
+    try std.testing.expectEqual(@as(usize, 3), shape.contours.len);
+}

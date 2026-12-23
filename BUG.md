@@ -99,9 +99,11 @@
 
 ---
 
-## [ ] Bug ZM-VBBC: Outline end points in the wrong order read outside the point list
+## [x] Bug ZM-VBBC: Outline end points in the wrong order read outside the point list
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 93087807 (gaps 3, Philip 0)
 
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
@@ -115,9 +117,19 @@
 
 **Actual:** `panic: index out of bounds: index 6, len 1` at `src/truetype/glyf.zig:298` (Zig 0.16.0, debug build).
 
+**Equal end points:** two equal numbers in a row are refused too, since each must be larger than the one before (rule: this entry § Description, and the OpenType `glyf` specification, `endPtsOfContours`: "in increasing numeric order"). Today such a glyph loads with an empty outline. None of the 1,032,003 simple glyphs in the TrueType fonts installed on this Mac has equal or decreasing end points (scanned 2026-12-23).
+
+**Error returned:** `InvalidFontData`, as for a bad point count in the same function (builder's choice).
+
+**Where the check goes:** `parseSimpleGlyph`, as it reads the end points and before the point list is sized (builder's choice).
+
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. The ReleaseFast read is from reading the code, not run. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseSimpleGlyph` (`src/truetype/glyf.zig:169`) returns `InvalidFontData` when an end point is not larger than the one before it. The point list is sized from the final end point, so every accepted end point is inside it.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses an outline end point above the final one", "parseGlyph refuses an outline end point below the one before it", "parseGlyph refuses two equal outline end points" and "parseGlyph loads outlines whose end points each rise by one"
 
 ---
 
@@ -140,3 +152,48 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — code-reviewer; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+---
+
+## [ ] Bug ZM-4ZR8: Glyph coordinates too large to add up crash the program
+
+**Status:** Open
+
+**System:** TrueType coordinate arithmetic — `src/truetype/glyf.zig` `parseSimpleGlyph`, `buildContour`
+
+**Description:** A simple glyph stores each point as a distance from the one before. `parseSimpleGlyph` adds those distances up as 16-bit numbers with no check (`src/truetype/glyf.zig:234` for x, and the same for y). `buildContour` also adds two points' coordinates as 16-bit numbers to find a midpoint, when an outline has no on-curve point (`src/truetype/glyf.zig:348`). In a malformed font, either sum overflows. The midpoint can overflow even when both points are in range.
+
+**Steps to reproduce:**
+1. Set `data` to the 24 bytes `{ 0, 0, 0, 10, 0, 1 } ++ { 0 } ** 8 ++ { 0, 1, 0, 0, 0x21, 0x21, 0x7F, 0xFF, 0, 1 }`: two points whose x distances are 32767 and 1.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+3. Do the same with the 22 bytes `{ 0, 0, 0, 9, 0, 1 } ++ { 0 } ** 8 ++ { 0, 1, 0, 0, 0x20, 0x30, 0x7F, 0xFF }`: two off-curve points, both at x 32767.
+
+**Expected:** The first call returns an error. The second loads the glyph, since both of its points are in range.
+
+**Actual:** `panic: integer overflow` at `src/truetype/glyf.zig:234` for the first and at `src/truetype/glyf.zig:348` for the second (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the build of Bug ZM-VBBC, 2026-12-23; reproduced with a probe. Older than that branch.
+
+---
+
+## [ ] Bug ZM-TMMN: Running out of memory while building a glyph crashes the program
+
+**Status:** Open
+
+**System:** TrueType shape building — `src/truetype/glyf.zig` `buildShape`
+
+**Description:** `buildShape` allocates its list of outlines, then fills it one outline at a time. When building one of them fails, the cleanup frees every entry in the list, including those not filled in yet (`src/truetype/glyf.zig:293`).
+
+**Steps to reproduce:**
+1. Set `data` to the 22 bytes `{ 0, 0, 0, 9, 0, 2 } ++ { 0 } ** 8 ++ { 0, 0, 0, 1, 0, 0, 0x31, 0x31 }`: a valid glyph with two outlines of one point each.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)` with a `std.testing.FailingAllocator` whose `fail_index` is 6.
+
+**Expected:** The call returns `error.OutOfMemory` and leaks nothing.
+
+**Actual:** Segmentation fault in `buildShape`'s cleanup (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the build of Bug ZM-VBBC, 2026-12-23; reproduced with a probe. Older than that branch.
