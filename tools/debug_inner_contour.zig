@@ -120,7 +120,7 @@ test "debug O character disagreements" {
 
     // Track positions of disagreements
     const PosInfo = struct { x: u32, y: u32, ref_val: u8, our_val: u8 };
-    var disagree_positions = std.ArrayListUnmanaged(PosInfo){};
+    var disagree_positions: std.ArrayListUnmanaged(PosInfo) = .empty;
     defer disagree_positions.deinit(allocator);
 
     const pixel_count = @as(usize, ref.width) * @as(usize, ref.height);

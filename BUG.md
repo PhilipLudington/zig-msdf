@@ -64,7 +64,7 @@
 
 **System:** debug tool build steps — `build.zig`
 
-**Description:** `build.zig` builds debug tools from 21 files in `tests/` that are not in the repo or anywhere in its history, `tests/compare_msdf.zig`, `tests/debug_pixel.zig` and `tests/render_msdf.zig` among them. `CLAUDE.md` § Build Commands gives `zig build` as the way to build the library and examples. `zig build test` and a project that depends on the library are not affected. Found while building Bug ZM-7DEG.
+**Description:** `build.zig` builds debug tools from 21 files in `tests/` that are not in the repo or anywhere in its history, `tests/compare_msdf.zig`, `tests/debug_pixel.zig` and `tests/render_msdf.zig` among them. The debug tools that are in the repo live in `tools/`. `CLAUDE.md` § Build Commands gives `zig build` as the way to build the library and examples. `zig build test` and a project that depends on the library are not affected. Found while building Bug ZM-7DEG.
 
 **Steps to reproduce:**
 1. With Zig 0.15.2, run `zig build` in a fresh clone.

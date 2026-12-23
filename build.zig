@@ -205,7 +205,7 @@ pub fn build(b: *std.Build) void {
     // Debug inner contour test (separate step)
     const debug_tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_inner_contour.zig"),
+            .root_source_file = b.path("tools/debug_inner_contour.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -222,7 +222,7 @@ pub fn build(b: *std.Build) void {
     // Debug contour structure test
     const contour_debug_tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_contours.zig"),
+            .root_source_file = b.path("tools/debug_contours.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -238,7 +238,7 @@ pub fn build(b: *std.Build) void {
     // Debug S curvature test
     const s_curvature_tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_s_curvature.zig"),
+            .root_source_file = b.path("tools/debug_s_curvature.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -271,7 +271,7 @@ pub fn build(b: *std.Build) void {
     // Detailed artifact analysis test
     const analyze_tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/analyze_artifacts.zig"),
+            .root_source_file = b.path("tools/analyze_artifacts.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -288,7 +288,7 @@ pub fn build(b: *std.Build) void {
     const artifact_diag_exe = b.addExecutable(.{
         .name = "artifact_diagnostic",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/artifact_diagnostic.zig"),
+            .root_source_file = b.path("tools/artifact_diagnostic.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -307,7 +307,7 @@ pub fn build(b: *std.Build) void {
     const debug_coloring_exe = b.addExecutable(.{
         .name = "debug_coloring",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_coloring.zig"),
+            .root_source_file = b.path("tools/debug_coloring.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -346,7 +346,7 @@ pub fn build(b: *std.Build) void {
     const debug_dollar_exe = b.addExecutable(.{
         .name = "debug_dollar",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_dollar.zig"),
+            .root_source_file = b.path("tools/debug_dollar.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -365,7 +365,7 @@ pub fn build(b: *std.Build) void {
     const debug_jetbrains_m_exe = b.addExecutable(.{
         .name = "debug_jetbrains_m",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_jetbrains_m.zig"),
+            .root_source_file = b.path("tools/debug_jetbrains_m.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -384,7 +384,7 @@ pub fn build(b: *std.Build) void {
     const debug_jetbrains_cff_exe = b.addExecutable(.{
         .name = "debug_jetbrains_cff",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_jetbrains_cff.zig"),
+            .root_source_file = b.path("tools/debug_jetbrains_cff.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -403,7 +403,7 @@ pub fn build(b: *std.Build) void {
     const debug_dollar_artifacts_exe = b.addExecutable(.{
         .name = "debug_dollar_artifacts",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_dollar_artifacts.zig"),
+            .root_source_file = b.path("tools/debug_dollar_artifacts.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -651,7 +651,7 @@ pub fn build(b: *std.Build) void {
     const cff_orient_debug_exe = b.addExecutable(.{
         .name = "cff_orient_debug",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/cff_orientation_debug.zig"),
+            .root_source_file = b.path("tools/cff_orientation_debug.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -817,7 +817,7 @@ pub fn build(b: *std.Build) void {
     const debug_a_diff_exe = b.addExecutable(.{
         .name = "debug_a_diff",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_a_diff.zig"),
+            .root_source_file = b.path("tools/debug_a_diff.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -837,7 +837,7 @@ pub fn build(b: *std.Build) void {
     const analyze_a_exe = b.addExecutable(.{
         .name = "analyze_a_artifacts",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/analyze_a_artifacts.zig"),
+            .root_source_file = b.path("tools/analyze_a_artifacts.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -875,7 +875,7 @@ pub fn build(b: *std.Build) void {
     const debug_sfmono_a_exe = b.addExecutable(.{
         .name = "debug_sfmono_a",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_sfmono_a.zig"),
+            .root_source_file = b.path("tools/debug_sfmono_a.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -895,7 +895,7 @@ pub fn build(b: *std.Build) void {
     const compare_sfmono_a_exe = b.addExecutable(.{
         .name = "compare_sfmono_a",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/compare_sfmono_a.zig"),
+            .root_source_file = b.path("tools/compare_sfmono_a.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -915,7 +915,7 @@ pub fn build(b: *std.Build) void {
     const debug_pixel_21_39_exe = b.addExecutable(.{
         .name = "debug_pixel_21_39",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/debug_pixel_21_39.zig"),
+            .root_source_file = b.path("tools/debug_pixel_21_39.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
@@ -934,7 +934,7 @@ pub fn build(b: *std.Build) void {
     const check_geneva_a_exe = b.addExecutable(.{
         .name = "check_geneva_a",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/check_geneva_a.zig"),
+            .root_source_file = b.path("tools/check_geneva_a.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
