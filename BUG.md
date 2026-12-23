@@ -74,3 +74,69 @@
 **Actual:** It fails with 21 errors of the form `failed to check cache: 'tests/debug_pixel.zig' file_hash FileNotFound`.
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
+
+---
+
+## [ ] Bug ZM-HZWT: A glyph that includes itself crashes the program
+
+**Status:** Open
+
+**System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
+
+**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:548`), with no limit on how deep that goes. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out.
+
+**Steps to reproduce:**
+1. Set `data` to the 20 bytes `{ 0, 0, 0, 8, 0xFF, 0xFF } ++ { 0 } ** 14`: a glyph 0 whose only part is glyph 0.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+
+**Expected:** The call returns an error. A compound glyph with a valid set of parts still loads.
+
+**Actual:** Segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+---
+
+## [ ] Bug ZM-VBBC: Outline end points in the wrong order read outside the point list
+
+**Status:** Open
+
+**System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
+
+**Description:** A simple glyph lists the last point of each of its outlines, and each number must be larger than the one before. `parseSimpleGlyph` sizes the point list from the final number only, and `buildShape` slices the list by every number without checking the order (`src/truetype/glyf.zig:298`). In a malformed font, an earlier number larger than the final one slices past the end of the list. Builds without safety checks, such as ReleaseFast, read memory outside it.
+
+**Steps to reproduce:**
+1. Set `data` to the 22 bytes `{ 0, 0, 0, 9, 0, 2 } ++ { 0 } ** 8 ++ { 0, 5, 0, 0, 0, 0, 0x31, 0 }`: a glyph with two outlines that end at points 5 and 0.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+
+**Expected:** The call returns an error.
+
+**Actual:** `panic: index out of bounds: index 6, len 1` at `src/truetype/glyf.zig:298` (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. The ReleaseFast read is from reading the code, not run. Older than that branch. Philip asked for it to be filed.
+
+---
+
+## [ ] Bug ZM-DYNY: A table position too large to add up crashes the program
+
+**Status:** Open
+
+**System:** font table lookup — `src/truetype/parser.zig` `Font.getTableData`
+
+**Description:** `Font.getTableData` adds a table's position and length as 32-bit numbers before it checks them against the file's size (`src/truetype/parser.zig:81`). In a malformed font whose position and length add up to more than 32 bits hold, the addition overflows.
+
+**Steps to reproduce:**
+1. Load a 28-byte font with `Font.fromMemory`: `{ 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 } ++ "head" ++ { 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0 }`. It has one table, `head`, at position 0xFFFFFFFF with length 256.
+2. Call `font.getTableData("head")`.
+
+**Expected:** The call returns null, as it does for any other table that does not fit in the file.
+
+**Actual:** `panic: integer overflow` at `src/truetype/parser.zig:81` (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — code-reviewer; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
