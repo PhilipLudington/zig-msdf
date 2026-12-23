@@ -1,8 +1,9 @@
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
@@ -123,7 +124,7 @@ pub fn main() !void {
         }
     }
 
-    const file = try std.fs.cwd().createFile("sfmono_A_rendered.pgm", .{});
+    const file = try zig_compat.createFile("sfmono_A_rendered.pgm");
     defer file.close();
     var buf: [64]u8 = undefined;
     const header = try std.fmt.bufPrint(&buf, "P5\n{d} {d}\n255\n", .{ w, h });

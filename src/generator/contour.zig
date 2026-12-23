@@ -412,7 +412,7 @@ pub const Shape = struct {
     pub fn detectOverlaps(self: *const Shape, allocator: Allocator) ![]OverlapInfo {
         if (self.contours.len <= 1) return &[_]OverlapInfo{};
 
-        var overlaps = std.ArrayListUnmanaged(OverlapInfo){};
+        var overlaps: std.ArrayListUnmanaged(OverlapInfo) = .empty;
         errdefer overlaps.deinit(allocator);
 
         // Check each pair of contours

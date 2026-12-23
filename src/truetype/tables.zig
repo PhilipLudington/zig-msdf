@@ -19,7 +19,10 @@ pub const SfntVersion = enum(u32) {
     open_type_cff = 0x4F54544F,
 
     pub fn fromU32(value: u32) ?SfntVersion {
-        return std.meta.intToEnum(SfntVersion, value) catch null;
+        for (std.enums.values(SfntVersion)) |version| {
+            if (@intFromEnum(version) == value) return version;
+        }
+        return null;
     }
 };
 

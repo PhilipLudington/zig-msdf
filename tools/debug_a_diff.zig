@@ -1,8 +1,9 @@
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
@@ -158,7 +159,7 @@ const ReferenceImage = struct {
 };
 
 fn loadReferenceRgba(allocator: std.mem.Allocator, path: []const u8) !ReferenceImage {
-    const data = try std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+    const data = try zig_compat.readFileAlloc(allocator, path, 1024 * 1024);
     errdefer allocator.free(data);
 
     if (data.len < 12) return error.InvalidFormat;

@@ -35,6 +35,11 @@ zig build debug-edge-colors # Debug edge coloring for 'A' glyph
 zig build channel-diversity # Test channel diversity
 ```
 
+Debug programs live in `tools/`. Only files that check a result and can fail, and their fixtures, live in `tests/` (`docs/decisions/2026-12-23-debug-tools-outside-tests.md`).
+
+### Zig Versions
+The library, tests, examples and debug tools compile with Zig 0.14.0 through 0.16.0. File access and program start-up go through `src/zig_compat.zig`, which holds the version checks.
+
 ## Architecture
 
 ### Core Pipeline

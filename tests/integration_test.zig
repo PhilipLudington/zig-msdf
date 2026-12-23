@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 const Vec2 = msdf.math.Vec2;
 const EdgeSegment = msdf.edge.EdgeSegment;
@@ -316,4 +317,48 @@ test "full pipeline: shape to colored MSDF" {
     }
     // Should have variation in pixel values
     try std.testing.expect(max_r > min_r);
+}
+
+// ============================================================================
+// Font Loading Tests
+// ============================================================================
+
+test "Font.fromFile loads every byte of the file" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const path = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}/font.ttf", .{tmp.sub_path});
+    defer allocator.free(path);
+
+    // A TrueType table directory that lists no tables, then two bytes of data.
+    const font_bytes = [_]u8{ 0, 1, 0, 0 } ++ [_]u8{0} ** 8 ++ [_]u8{ 0xAB, 0xCD };
+    {
+        const file = try zig_compat.createFile(path);
+        defer file.close();
+        try file.writeAll(&font_bytes);
+    }
+
+    var font = try msdf.Font.fromFile(allocator, path);
+    defer font.deinit();
+    try std.testing.expectEqualSlices(u8, &font_bytes, font.data);
+}
+
+test "Font.fromFile reports a missing file" {
+    try std.testing.expectError(
+        error.FileNotFound,
+        msdf.Font.fromFile(std.testing.allocator, ".zig-cache/no-such-font.ttf"),
+    );
+}
+
+test "Font.fromFile refuses a file that never ends" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+
+    // A buffer this small turns a read without a limit into OutOfMemory.
+    var buffer: [64 * 1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    try std.testing.expectError(
+        error.InvalidFontData,
+        msdf.Font.fromFile(fixed.allocator(), "/dev/zero"),
+    );
 }

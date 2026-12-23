@@ -11,15 +11,11 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+pub const main = zig_compat.Program(run).main;
 
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
-
+fn run(allocator: std.mem.Allocator, args: zig_compat.Args) !void {
     if (args.len < 2) {
         std.debug.print("Usage: {s} <font.otf> [character] [output.ppm]\n", .{args[0]});
         std.debug.print("\nGenerates an MSDF texture from a CFF (OpenType) font.\n", .{});
@@ -99,7 +95,7 @@ pub fn main() !void {
     // Write PPM file
     std.debug.print("\nWriting {s}...\n", .{output_path});
 
-    const file = std.fs.cwd().createFile(output_path, .{}) catch |err| {
+    const file = zig_compat.createFile(output_path) catch |err| {
         std.debug.print("Error creating file: {}\n", .{err});
         return;
     };

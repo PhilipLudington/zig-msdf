@@ -1,21 +1,22 @@
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 const Vec2 = msdf.math.Vec2;
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Load both zig-msdf and msdfgen outputs
-    const zig_data = std.fs.cwd().readFileAlloc(allocator, "/tmp/dollar_zig.ppm", 1024 * 1024) catch |err| {
+    const zig_data = zig_compat.readFileAlloc(allocator, "/tmp/dollar_zig.ppm", 1024 * 1024) catch |err| {
         std.debug.print("Failed to read zig output: {}\n", .{err});
         std.debug.print("Run: zig build single-glyph -- /System/Library/Fonts/SFNSMono.ttf '$' /tmp/dollar_zig.ppm\n", .{});
         return;
     };
     defer allocator.free(zig_data);
 
-    const msdf_data = std.fs.cwd().readFileAlloc(allocator, "/tmp/dollar_msdfgen.ppm", 1024 * 1024) catch |err| {
+    const msdf_data = zig_compat.readFileAlloc(allocator, "/tmp/dollar_msdfgen.ppm", 1024 * 1024) catch |err| {
         std.debug.print("Failed to read msdfgen output: {}\n", .{err});
         std.debug.print("Run: cd ~/Fun/msdfgen/build && ./msdfgen msdf -font /System/Library/Fonts/SFNSMono.ttf 36 -dimensions 64 64 -pxrange 4 -autoframe -o /tmp/dollar_msdfgen.png && magick /tmp/dollar_msdfgen.png /tmp/dollar_msdfgen.ppm\n", .{});
         return;

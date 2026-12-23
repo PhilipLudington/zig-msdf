@@ -27,9 +27,11 @@
 
 ---
 
-## [ ] Bug ZM-3DDJ: The library does not compile with Zig 0.16
+## [x] Bug ZM-3DDJ: The library does not compile with Zig 0.16
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 855fac01 (gaps 3, Philip 0)
 
 **System:** Zig version support — `src/truetype/parser.zig` `Font.fromFile`, and the tests, examples and debug tools `build.zig` compiles
 
@@ -42,7 +44,17 @@
 
 **Actual:** `src/truetype/parser.zig:31:32: error: root source file struct 'fs' has no member named 'cwd'`; 4 build steps fail.
 
-**Verified by:** the steps to reproduce above — answer key: **Expected**
+**Signature:** `Font.fromFile(allocator, path)` keeps its two arguments on every Zig version (rule: DESIGN.md § Core Types).
+
+**Zig versions:** 0.14.0 through 0.16.0, so `minimum_zig_version` stays 0.14.0 (Philip, 2026-12-23). Before the fix the library did not compile with 0.14 either: `src/truetype/glyf.zig` called `std.ArrayList` in the form Zig 0.15 introduced. Tested: 0.14.0, 0.14.1, 0.15.2 and 0.16.0.
+
+**Examples and debug tools:** in scope, as **System** says: every example and debug tool source that is in the repo compiles with each tested version. The 21 missing ones are Bug ZM-3PBQ. That bug also breaks plain `zig build`, so each source is compiled on its own against the `msdf` module (code: build.zig:29).
+
+**Verified by:** the steps to reproduce above, on each tested version, and each existing example and debug tool source compiled on its own with each — answer key: **Expected**, and the Zig compiler for the sources `zig build test` leaves out
+
+**Fix:** File access and program start-up go through `src/zig_compat.zig`, which holds the version checks. `Font.fromFile` (`src/truetype/parser.zig:31`) reads through it, no further than the file's size, and refuses a path that is not a regular file. Lists start from `.empty`, and `SfntVersion.fromU32` no longer uses the removed `std.meta.intToEnum`.
+
+**Test:** `tests/integration_test.zig`, "Font.fromFile loads every byte of the file", "Font.fromFile reports a missing file" and "Font.fromFile refuses a file that never ends"
 
 ---
 
@@ -52,7 +64,7 @@
 
 **System:** debug tool build steps — `build.zig`
 
-**Description:** `build.zig` builds debug tools from 21 files in `tests/` that are not in the repo or anywhere in its history, `tests/compare_msdf.zig`, `tests/debug_pixel.zig` and `tests/render_msdf.zig` among them. `CLAUDE.md` § Build Commands gives `zig build` as the way to build the library and examples. `zig build test` and a project that depends on the library are not affected. Found while building Bug ZM-7DEG.
+**Description:** `build.zig` builds debug tools from 21 files in `tests/` that are not in the repo or anywhere in its history, `tests/compare_msdf.zig`, `tests/debug_pixel.zig` and `tests/render_msdf.zig` among them. The debug tools that are in the repo live in `tools/`. `CLAUDE.md` § Build Commands gives `zig build` as the way to build the library and examples. `zig build test` and a project that depends on the library are not affected. Found while building Bug ZM-7DEG.
 
 **Steps to reproduce:**
 1. With Zig 0.15.2, run `zig build` in a fresh clone.

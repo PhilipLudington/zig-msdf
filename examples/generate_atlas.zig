@@ -8,15 +8,11 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+pub const main = zig_compat.Program(run).main;
 
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
-
+fn run(allocator: std.mem.Allocator, args: zig_compat.Args) !void {
     if (args.len < 2) {
         std.debug.print("Usage: {s} <font.ttf> [output.ppm]\n", .{args[0]});
         std.debug.print("\nGenerates an MSDF atlas for ASCII characters.\n", .{});
@@ -110,7 +106,7 @@ pub fn main() !void {
 
 /// Write RGBA8 atlas pixel data to a PPM file (converts to RGB8).
 fn writeAtlasPpm(allocator: std.mem.Allocator, path: []const u8, pixels: []const u8, width: u32, height: u32) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
+    const file = try zig_compat.createFile(path);
     defer file.close();
 
     // PPM header (P6 = binary RGB)

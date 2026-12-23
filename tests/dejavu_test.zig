@@ -1,6 +1,7 @@
 //! Test MSDF generation with DejaVu Sans font
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 fn median3(a: u8, b: u8, c: u8) u8 {
     return @max(@min(a, b), @min(@max(a, b), c));
@@ -70,7 +71,7 @@ test "DejaVu Sans S-curve quality" {
 
     // Save to PPM
     {
-        const file = try std.fs.cwd().createFile("/tmp/dejavu_S_48.ppm", .{});
+        const file = try zig_compat.createFile("/tmp/dejavu_S_48.ppm");
         defer file.close();
 
         var buf: [64]u8 = undefined;
@@ -92,7 +93,7 @@ test "DejaVu Sans S-curve quality" {
 
     // Save D to PPM
     {
-        const file = try std.fs.cwd().createFile("/tmp/dejavu_D_48.ppm", .{});
+        const file = try zig_compat.createFile("/tmp/dejavu_D_48.ppm");
         defer file.close();
 
         var buf: [64]u8 = undefined;

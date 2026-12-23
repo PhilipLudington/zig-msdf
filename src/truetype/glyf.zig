@@ -318,7 +318,7 @@ fn buildContour(allocator: std.mem.Allocator, points: []const GlyphPoint) ParseE
     // TrueType contours can start with an off-curve point, in which case
     // we need to find or create an on-curve starting point
 
-    var edge_list: std.ArrayList(EdgeSegment) = .{};
+    var edge_list: std.ArrayListUnmanaged(EdgeSegment) = .empty;
     errdefer edge_list.deinit(allocator);
 
     const n = points.len;
@@ -476,7 +476,7 @@ fn parseCompoundGlyph(
     var offset: usize = 10;
 
     // Collect all contours from components
-    var all_contours: std.ArrayList(Contour) = .{};
+    var all_contours: std.ArrayListUnmanaged(Contour) = .empty;
     errdefer {
         for (all_contours.items) |*c| {
             c.deinit();
