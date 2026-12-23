@@ -350,3 +350,15 @@ test "Font.fromFile reports a missing file" {
         msdf.Font.fromFile(std.testing.allocator, ".zig-cache/no-such-font.ttf"),
     );
 }
+
+test "Font.fromFile refuses a file that never ends" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+
+    // A buffer this small turns a read without a limit into OutOfMemory.
+    var buffer: [64 * 1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    try std.testing.expectError(
+        error.InvalidFontData,
+        msdf.Font.fromFile(fixed.allocator(), "/dev/zero"),
+    );
+}
