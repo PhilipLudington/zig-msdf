@@ -52,9 +52,9 @@
 
 **Verified by:** the steps to reproduce above, on each tested version, and each existing example and debug tool source compiled on its own with each — answer key: **Expected**, and the Zig compiler for the sources `zig build test` leaves out
 
-**Fix:** File access and program start-up go through `src/zig_compat.zig`, which holds the version checks. `Font.fromFile` (`src/truetype/parser.zig:31`) reads through it. Lists start from `.empty`, and `SfntVersion.fromU32` no longer uses the removed `std.meta.intToEnum`.
+**Fix:** File access and program start-up go through `src/zig_compat.zig`, which holds the version checks. `Font.fromFile` (`src/truetype/parser.zig:31`) reads through it, no further than the file's size, and refuses a path that is not a regular file. Lists start from `.empty`, and `SfntVersion.fromU32` no longer uses the removed `std.meta.intToEnum`.
 
-**Test:** `tests/integration_test.zig`, "Font.fromFile loads every byte of the file" and "Font.fromFile reports a missing file"
+**Test:** `tests/integration_test.zig`, "Font.fromFile loads every byte of the file", "Font.fromFile reports a missing file" and "Font.fromFile refuses a file that never ends"
 
 ---
 

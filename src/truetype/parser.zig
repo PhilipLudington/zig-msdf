@@ -29,7 +29,10 @@ pub const Font = struct {
 
     /// Load a font from a file path.
     pub fn fromFile(allocator: std.mem.Allocator, path: []const u8) !Font {
-        const data = try zig_compat.readFileAlloc(allocator, path, std.math.maxInt(usize));
+        // The size bounds the read, so a path that never ends cannot use up memory.
+        const size = try zig_compat.regularFileSize(path) orelse return ParseError.InvalidFontData;
+        const max_bytes = std.math.cast(usize, size) orelse return ParseError.InvalidFontData;
+        const data = try zig_compat.readFileAlloc(allocator, path, max_bytes);
         errdefer allocator.free(data);
 
         return fromMemoryOwned(allocator, data);

@@ -10,6 +10,18 @@ const Allocator = std.mem.Allocator;
 /// True on Zig versions before 0.16.
 const has_fs_cwd = @hasDecl(std.fs, "cwd");
 
+/// The size in bytes of the regular file at `path`, or null when `path` is something
+/// else, such as a device, whose contents may never end.
+pub fn regularFileSize(path: []const u8) !?u64 {
+    if (comptime has_fs_cwd) {
+        const stat = try std.fs.cwd().statFile(path);
+        return if (stat.kind == .file) stat.size else null;
+    }
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    const stat = try std.Io.Dir.cwd().statFile(threaded.io(), path, .{});
+    return if (stat.kind == .file) stat.size else null;
+}
+
 /// Reads the whole file at `path`. Caller owns the returned slice.
 /// A file longer than `max_bytes` is an error.
 pub fn readFileAlloc(allocator: Allocator, path: []const u8, max_bytes: usize) ![]u8 {
