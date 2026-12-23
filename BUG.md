@@ -83,15 +83,19 @@
 
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
-**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:548`), with no limit on how deep that goes. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out.
+**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:551`), with no limit on how deep that goes or on how many parts are read in all. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out. A chain of glyphs that each name the one before twice doubles the work at every step, and the call hangs.
 
 **Steps to reproduce:**
 1. Set `data` to the 20 bytes `{ 0, 0, 0, 8, 0xFF, 0xFF } ++ { 0 } ** 14`: a glyph 0 whose only part is glyph 0.
 2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+3. For the doubling chain, set `data` to 964 bytes. Bytes 0 to 83 are 42 big-endian 16-bit numbers: the first is 0, and number k + 1 is 11 × k for k = 0 to 40. From byte 84, write glyphs k = 1 to 40, 22 bytes each: `FF FF`, eight zero bytes, `00 22 00 (k-1) 00 00`, `00 02 00 (k-1) 00 00`. Glyph 0 is empty.
+4. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 84, 40, 41, false)`.
 
-**Expected:** The call returns an error. A compound glyph with a valid set of parts still loads.
+**Expected:** Both calls return an error, the second one promptly. A compound glyph with a valid set of parts still loads.
 
-**Actual:** Segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build).
+**Actual:** The first call: segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build). The second call does not return in practical time: the work doubles with every glyph in the chain. Asking for glyph 20 took 11 ms and glyph 22 took 45 ms (Zig 0.16.0, ReleaseFast), so glyph 40 would take hours.
+
+**Scope:** the fix covers both a glyph that includes itself and the doubling chain, by also limiting the total number of parts a glyph may have (Philip, 2026-12-23, `docs/decisions/2026-12-23-limit-compound-glyph-parts.md`). A check for self-inclusion alone, or a depth limit alone, does not stop a few levels with many parts each.
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
