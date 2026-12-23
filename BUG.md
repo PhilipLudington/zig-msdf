@@ -24,3 +24,41 @@
 **Fix:** The `.url` value in `README.md:24` names the `PhilipLudington` account.
 
 **Test:** none — the defect is an address in a document, and checking it needs the network. The steps to reproduce were run by hand on the new address.
+
+---
+
+## [ ] Bug ZM-3DDJ: The library does not compile with Zig 0.16
+
+**Status:** Open
+
+**System:** Zig version support — `src/truetype/parser.zig` `Font.fromFile`, and the tests, examples and debug tools `build.zig` compiles
+
+**Description:** Zig 0.16 removed `std.fs.cwd` and `std.heap.GeneralPurposeAllocator`. `Font.fromFile` uses the first (`src/truetype/parser.zig:31`), so a project that depends on zig-msdf and calls it does not compile. `tests/reference_test.zig` uses the first too, and the examples and several debug tools use the second. `build.zig.zon` gives 0.14.0 as the minimum version and no upper limit. Found while building Bug ZM-7DEG.
+
+**Steps to reproduce:**
+1. With Zig 0.16.0, run `zig build test` in the repo.
+
+**Expected:** The tests compile and pass, as they do with Zig 0.15.2 (checked 2026-12-23).
+
+**Actual:** `src/truetype/parser.zig:31:32: error: root source file struct 'fs' has no member named 'cwd'`; 4 build steps fail.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+---
+
+## [ ] Bug ZM-3PBQ: Plain `zig build` fails on 21 missing files
+
+**Status:** Open
+
+**System:** debug tool build steps — `build.zig`
+
+**Description:** `build.zig` builds debug tools from 21 files in `tests/` that are not in the repo or anywhere in its history, `tests/compare_msdf.zig`, `tests/debug_pixel.zig` and `tests/render_msdf.zig` among them. `CLAUDE.md` § Build Commands gives `zig build` as the way to build the library and examples. `zig build test` and a project that depends on the library are not affected. Found while building Bug ZM-7DEG.
+
+**Steps to reproduce:**
+1. With Zig 0.15.2, run `zig build` in a fresh clone.
+
+**Expected:** The build succeeds.
+
+**Actual:** It fails with 21 errors of the form `failed to check cache: 'tests/debug_pixel.zig' file_hash FileNotFound`.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
