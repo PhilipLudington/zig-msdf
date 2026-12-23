@@ -21,7 +21,7 @@ Add zig-msdf as a dependency in your `build.zig.zon`:
 ```zig
 .dependencies = .{
     .msdf = .{
-        .url = "https://github.com/mrphil/zig-msdf/archive/refs/heads/main.tar.gz",
+        .url = "https://github.com/PhilipLudington/zig-msdf/archive/refs/heads/main.tar.gz",
         .hash = "...", // Use `zig fetch` to get the hash
     },
 },
