@@ -1,5 +1,6 @@
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 const Shape = msdf.contour.Shape;
 
@@ -38,7 +39,7 @@ fn parseGlyphShape(allocator: std.mem.Allocator, font: msdf.Font, codepoint: u21
 }
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
@@ -66,7 +67,7 @@ pub fn main() !void {
         // Export PPM file for visual verification
         if (char == 'u') {
             const ppm_path = "/tmp/u_glyph.ppm";
-            var ppm_file = std.fs.cwd().createFile(ppm_path, .{}) catch |err| {
+            var ppm_file = zig_compat.createFile(ppm_path) catch |err| {
                 std.debug.print("Failed to create PPM: {}\n", .{err});
                 continue;
             };

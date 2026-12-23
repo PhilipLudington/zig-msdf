@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 fn median3(a: u8, b: u8, c: u8) u8 {
     return @max(@min(a, b), @min(@max(a, b), c));
@@ -12,7 +13,7 @@ fn loadReferenceRgba(allocator: std.mem.Allocator, path: []const u8) !struct {
     width: u32,
     height: u32,
 } {
-    const data = try std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+    const data = try zig_compat.readFileAlloc(allocator, path, 1024 * 1024);
     errdefer allocator.free(data);
 
     if (data.len < 12) return error.InvalidFormat;

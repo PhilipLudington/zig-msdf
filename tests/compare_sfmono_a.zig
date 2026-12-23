@@ -1,13 +1,14 @@
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Load msdfgen reference
-    const msdf_data = std.fs.cwd().readFileAlloc(allocator, "/tmp/msdfgen_sfmono_A.ppm", 1024 * 1024) catch |err| {
+    const msdf_data = zig_compat.readFileAlloc(allocator, "/tmp/msdfgen_sfmono_A.ppm", 1024 * 1024) catch |err| {
         std.debug.print("Failed to read msdfgen output: {}\n", .{err});
         std.debug.print("Run: cd ~/Fun/msdfgen/build && ./msdfgen msdf -font /System/Library/Fonts/SFNSMono.ttf 65 -dimensions 64 64 -pxrange 4 -autoframe -o /tmp/msdfgen_sfmono_A.png && magick /tmp/msdfgen_sfmono_A.png /tmp/msdfgen_sfmono_A.ppm\n", .{});
         return;

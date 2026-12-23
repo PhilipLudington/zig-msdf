@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 const contour = msdf.contour;
 const math = msdf.math;
 const edge = msdf.edge;
@@ -17,14 +18,9 @@ const head_maxp = msdf.head_maxp;
 const Vec2 = math.Vec2;
 const EdgeSegment = edge.EdgeSegment;
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+pub const main = zig_compat.Program(run).main;
 
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
-
+fn run(allocator: std.mem.Allocator, args: zig_compat.Args) !void {
     if (args.len < 2) {
         std.debug.print("Usage: {s} <font.otf> [character]\n", .{args[0]});
         std.debug.print("\nAnalyzes contour orientation for CFF fonts.\n", .{});

@@ -4,11 +4,21 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    // File access and program start-up for every supported Zig version
+    const zig_compat_module = b.createModule(.{
+        .root_source_file = b.path("src/zig_compat.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     // Main library module
     const msdf_module = b.addModule("msdf", .{
         .root_source_file = b.path("src/msdf.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{
+            .{ .name = "zig_compat", .module = zig_compat_module },
+        },
     });
 
     // Example: single glyph
@@ -20,6 +30,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -43,6 +54,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -66,6 +78,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -90,6 +103,13 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_lib_tests.step);
 
+    const zig_compat_tests = b.addTest(.{
+        .root_module = zig_compat_module,
+    });
+
+    const run_zig_compat_tests = b.addRunArtifact(zig_compat_tests);
+    test_step.dependOn(&run_zig_compat_tests.step);
+
     // Integration tests
     const integration_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -98,6 +118,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -128,6 +149,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -188,6 +210,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -236,6 +259,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -288,6 +312,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -383,6 +408,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -630,6 +656,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -795,6 +822,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -852,6 +880,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });
@@ -871,6 +900,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "msdf", .module = msdf_module },
+                .{ .name = "zig_compat", .module = zig_compat_module },
             },
         }),
     });

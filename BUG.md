@@ -31,6 +31,8 @@
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 2efec416 (gaps 3, Philip 0)
+
 **System:** Zig version support — `src/truetype/parser.zig` `Font.fromFile`, and the tests, examples and debug tools `build.zig` compiles
 
 **Description:** Zig 0.16 removed `std.fs.cwd` and `std.heap.GeneralPurposeAllocator`. `Font.fromFile` uses the first (`src/truetype/parser.zig:31`), so a project that depends on zig-msdf and calls it does not compile. `tests/reference_test.zig` uses the first too, and the examples and several debug tools use the second. `build.zig.zon` gives 0.14.0 as the minimum version and no upper limit. Found while building Bug ZM-7DEG.
@@ -42,7 +44,13 @@
 
 **Actual:** `src/truetype/parser.zig:31:32: error: root source file struct 'fs' has no member named 'cwd'`; 4 build steps fail.
 
-**Verified by:** the steps to reproduce above — answer key: **Expected**
+**Signature:** `Font.fromFile(allocator, path)` keeps its two arguments on every Zig version (rule: DESIGN.md § Core Types).
+
+**Zig versions:** 0.16 is added and the older versions stay supported, so `minimum_zig_version` stays 0.14.0 (code: build.zig.zon:5). No Zig 0.14 is installed here, so 0.15.2 is the older version checked.
+
+**Examples and debug tools:** in scope, as **System** says: every example and debug tool source that is in the repo compiles with both versions. The 21 missing ones are Bug ZM-3PBQ. That bug also breaks plain `zig build`, so each source is compiled on its own against the `msdf` module (code: build.zig:29).
+
+**Verified by:** the steps to reproduce above, on 0.16.0 and 0.15.2, and each existing example and debug tool source compiled on its own with both — answer key: **Expected**, and the Zig compiler for the sources `zig build test` leaves out
 
 ---
 
