@@ -8,9 +8,9 @@
 
 const std = @import("std");
 const msdf = @import("msdf");
+const zig_compat = @import("zig_compat");
 
 const Options = struct {
-    args: [][:0]u8, // Keep args alive
     font_path: []const u8 = "",
     character: u21 = 'A',
     output_path: []const u8 = "glyph.ppm",
@@ -20,18 +20,11 @@ const Options = struct {
     corner_threshold: f64 = msdf.coloring.default_corner_angle_threshold,
     distance_threshold: f64 = 0.5,
     correct_overlaps: bool = false,
-
-    pub fn deinit(self: Options, allocator: std.mem.Allocator) void {
-        std.process.argsFree(allocator, self.args);
-    }
 };
 
-fn parseArgs(allocator: std.mem.Allocator) !?Options {
-    const args = try std.process.argsAlloc(allocator);
-
+fn parseArgs(args: zig_compat.Args) ?Options {
     if (args.len < 2) {
         printUsage(args[0]);
-        std.process.argsFree(allocator, args);
         return null;
     }
 
@@ -39,12 +32,11 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
     for (args[1..]) |arg| {
         if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
             printUsage(args[0]);
-            std.process.argsFree(allocator, args);
             return null;
         }
     }
 
-    var opts = Options{ .args = args };
+    var opts = Options{};
     opts.font_path = args[1];
 
     var i: usize = 2;
@@ -53,13 +45,11 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
 
         if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
             printUsage(args[0]);
-            std.process.argsFree(allocator, args);
             return null;
         } else if (std.mem.eql(u8, arg, "--output") or std.mem.eql(u8, arg, "-o")) {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --output requires a path\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             opts.output_path = args[i];
@@ -67,7 +57,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --size requires a value\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             opts.size = std.fmt.parseInt(u32, args[i], 10) catch 64;
@@ -75,7 +64,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --mode requires 'simple' or 'distance'\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             if (std.mem.eql(u8, args[i], "distance")) {
@@ -87,7 +75,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --seed requires a value\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             opts.seed = std.fmt.parseInt(u64, args[i], 10) catch 0;
@@ -95,7 +82,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --corner-threshold requires a value\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             opts.corner_threshold = std.fmt.parseFloat(f64, args[i]) catch 3.0;
@@ -103,7 +89,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             i += 1;
             if (i >= args.len) {
                 std.debug.print("Error: --distance-threshold requires a value\n", .{});
-                std.process.argsFree(allocator, args);
                 return null;
             }
             opts.distance_threshold = std.fmt.parseFloat(f64, args[i]) catch 0.5;
@@ -116,7 +101,6 @@ fn parseArgs(allocator: std.mem.Allocator) !?Options {
             }
         } else {
             std.debug.print("Unknown option: {s}\n", .{arg});
-            std.process.argsFree(allocator, args);
             return null;
         }
     }
@@ -144,13 +128,10 @@ fn printUsage(prog: []const u8) void {
     std.debug.print("  {s} font.ttf B --corner-threshold 2.5 --correct-overlaps\n", .{prog});
 }
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+pub const main = zig_compat.Program(run).main;
 
-    const opts = try parseArgs(allocator) orelse return;
-    defer opts.deinit(allocator);
+fn run(allocator: std.mem.Allocator, args: zig_compat.Args) !void {
+    const opts = parseArgs(args) orelse return;
 
     std.debug.print("Loading font: {s}\n", .{opts.font_path});
 
@@ -205,7 +186,7 @@ pub fn main() !void {
 
 /// Write RGB8 pixel data to a PPM file.
 fn writePpm(path: []const u8, pixels: []const u8, width: u32, height: u32) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
+    const file = try zig_compat.createFile(path);
     defer file.close();
 
     // PPM header (P6 = binary RGB)

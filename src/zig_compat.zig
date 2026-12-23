@@ -1,4 +1,4 @@
-//! File access and program start-up that compile on Zig 0.15 and Zig 0.16.
+//! File access and program start-up that compile on Zig 0.14 through 0.16.
 //!
 //! Zig 0.16 moved file access from `std.fs` to `std.Io` and passes command-line
 //! arguments to `main` instead of reading them from a global. The library, tests,

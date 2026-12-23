@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const tables = @import("tables.zig");
+const zig_compat = @import("zig_compat");
 
 /// Errors that can occur during font parsing.
 pub const ParseError = error{
@@ -28,17 +29,8 @@ pub const Font = struct {
 
     /// Load a font from a file path.
     pub fn fromFile(allocator: std.mem.Allocator, path: []const u8) !Font {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
-
-        const stat = try file.stat();
-        const data = try allocator.alloc(u8, stat.size);
+        const data = try zig_compat.readFileAlloc(allocator, path, std.math.maxInt(usize));
         errdefer allocator.free(data);
-
-        const bytes_read = try file.readAll(data);
-        if (bytes_read != stat.size) {
-            return ParseError.InvalidFontData;
-        }
 
         return fromMemoryOwned(allocator, data);
     }

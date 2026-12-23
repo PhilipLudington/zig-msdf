@@ -123,8 +123,8 @@ pub const Interpreter = struct {
     pub fn init(allocator: Allocator) Interpreter {
         return .{
             .allocator = allocator,
-            .contours = .{},
-            .current_edges = .{},
+            .contours = .empty,
+            .current_edges = .empty,
         };
     }
 

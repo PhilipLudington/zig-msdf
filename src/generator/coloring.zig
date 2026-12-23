@@ -538,7 +538,7 @@ fn buildAdjacencyGraph(
             adjacencies[flat_idx] = .{
                 .contour_idx = ci,
                 .edge_idx = ei,
-                .neighbors = .{},
+                .neighbors = .empty,
                 .color = .white,
             };
             flat_idx += 1;
