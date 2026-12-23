@@ -103,6 +103,8 @@
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 93087807 (gaps 3, Philip 0)
+
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
 **Description:** A simple glyph lists the last point of each of its outlines, and each number must be larger than the one before. `parseSimpleGlyph` sizes the point list from the final number only, and `buildShape` slices the list by every number without checking the order (`src/truetype/glyf.zig:298`). In a malformed font, an earlier number larger than the final one slices past the end of the list. Builds without safety checks, such as ReleaseFast, read memory outside it.
@@ -114,6 +116,12 @@
 **Expected:** The call returns an error.
 
 **Actual:** `panic: index out of bounds: index 6, len 1` at `src/truetype/glyf.zig:298` (Zig 0.16.0, debug build).
+
+**Equal end points:** two equal numbers in a row are refused too, since each must be larger than the one before (rule: this entry § Description, and the OpenType `glyf` specification, `endPtsOfContours`: "in increasing numeric order"). Today such a glyph loads with an empty outline. None of the 1,032,003 simple glyphs in the TrueType fonts installed on this Mac has equal or decreasing end points (scanned 2026-12-23).
+
+**Error returned:** `InvalidFontData`, as for a bad point count in the same function (builder's choice).
+
+**Where the check goes:** `parseSimpleGlyph`, as it reads the end points and before the point list is sized (builder's choice).
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
