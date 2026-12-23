@@ -81,6 +81,8 @@
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 f7400db6 (gaps 5, Philip 0)
+
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
 **Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:551`), with no limit on how deep that goes or on how many parts are read in all. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out. A chain of glyphs that each name the one before twice doubles the work at every step, and the call hangs.
@@ -96,6 +98,16 @@
 **Actual:** The first call: segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build). The second call does not return in practical time: the work doubles with every glyph in the chain. Asking for glyph 20 took 11 ms and glyph 22 took 45 ms (Zig 0.16.0, ReleaseFast), so glyph 40 would take hours.
 
 **Scope:** the fix covers both a glyph that includes itself and the doubling chain, by also limiting the total number of parts a glyph may have (Philip, 2026-12-23, `docs/decisions/2026-12-23-limit-compound-glyph-parts.md`). A check for self-inclusion alone, or a depth limit alone, does not stop a few levels with many parts each.
+
+**What counts:** every part read at every level, so a glyph used twice counts twice and an empty part counts (rule: this entry § Description, "how many parts are read in all", and the chain above, which has only 41 distinct glyphs and an empty base).
+
+**Limit:** 256 parts for one glyph; part 257 is refused (builder's choice, which the decision record leaves open). The largest total in 917,195 compound glyphs in the fonts on this Mac is 52, and the deepest nesting is 4 levels (scanned 2026-12-23). A limit taken from the font's own `maxp` table was not used, since a crafted font can misstate it.
+
+**Size of each part:** not limited here; the fix limits the number of parts only (rule: `docs/decisions/2026-12-23-limit-compound-glyph-parts.md` § What we decided, and why).
+
+**Error returned:** `InvalidFontData`, as for out-of-order end points in the same file (builder's choice).
+
+**One check, not two:** the total alone ends both faults, since a glyph that includes itself also reaches it, so there is no separate check for self-inclusion or depth (builder's choice).
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 

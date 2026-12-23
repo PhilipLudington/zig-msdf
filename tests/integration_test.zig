@@ -404,3 +404,85 @@ test "parseGlyph loads outlines whose end points each rise by one" {
     defer shape.deinit();
     try std.testing.expectEqual(@as(usize, 3), shape.contours.len);
 }
+
+/// Parse the last of `glyph_parts` from a font made of these glyphs. Each entry
+/// lists the glyphs that one is built from, and an empty entry is a glyph with
+/// one outline of one point. Caller owns the returned shape.
+fn parseLastGlyph(glyph_parts: []const []const u8) !Shape {
+    const allocator = std.testing.allocator;
+    const args_are_xy_values = 0x02;
+    const more_components = 0x20;
+    const one_point_glyph = [_]u8{ 0, 1 } ++ [_]u8{0} ** 12 ++ [_]u8{ 0x31, 0 };
+
+    var loca: std.ArrayListUnmanaged(u8) = .empty;
+    defer loca.deinit(allocator);
+    var glyf: std.ArrayListUnmanaged(u8) = .empty;
+    defer glyf.deinit(allocator);
+
+    // Short loca table: where each glyph starts, divided by two, then the end.
+    try loca.appendSlice(allocator, &.{ 0, 0 });
+    for (glyph_parts) |parts| {
+        if (parts.len == 0) {
+            try glyf.appendSlice(allocator, &one_point_glyph);
+        } else {
+            try glyf.appendSlice(allocator, &([_]u8{ 0xFF, 0xFF } ++ [_]u8{0} ** 8));
+        }
+        for (parts, 1..) |part, count| {
+            const flags: u8 = if (count < parts.len) args_are_xy_values | more_components else args_are_xy_values;
+            try glyf.appendSlice(allocator, &.{ 0, flags, 0, part, 0, 0 });
+        }
+        const end: u16 = @intCast(glyf.items.len / 2);
+        try loca.appendSlice(allocator, &.{ @intCast(end >> 8), @truncate(end) });
+    }
+
+    const glyf_offset = loca.items.len;
+    try loca.appendSlice(allocator, glyf.items);
+    const num_glyphs: u16 = @intCast(glyph_parts.len);
+    return msdf.glyf.parseGlyph(allocator, loca.items, 0, glyf_offset, num_glyphs - 1, num_glyphs, false);
+}
+
+/// The most parts one glyph may be built from, counted at every level.
+const max_glyph_parts = 256;
+
+test "parseGlyph refuses a glyph that includes itself" {
+    try std.testing.expectError(error.InvalidFontData, parseLastGlyph(&.{&.{0}}));
+}
+
+test "parseGlyph refuses a glyph that includes itself through another glyph" {
+    try std.testing.expectError(error.InvalidFontData, parseLastGlyph(&.{ &.{1}, &.{0} }));
+}
+
+test "parseGlyph refuses a chain of glyphs that doubles past the part limit" {
+    // Each glyph includes the one before it twice, so the last has
+    // 2 + 4 + ... + 256 = 510 parts, though no glyph names more than two.
+    // Kept short: without a limit, every further glyph doubles the work.
+    try std.testing.expectError(error.InvalidFontData, parseLastGlyph(&.{
+        &.{},
+        &.{ 0, 0 },
+        &.{ 1, 1 },
+        &.{ 2, 2 },
+        &.{ 3, 3 },
+        &.{ 4, 4 },
+        &.{ 5, 5 },
+        &.{ 6, 6 },
+        &.{ 7, 7 },
+    }));
+}
+
+test "parseGlyph refuses a glyph with one part more than the limit" {
+    const parts = [_]u8{0} ** (max_glyph_parts + 1);
+    try std.testing.expectError(error.InvalidFontData, parseLastGlyph(&.{ &.{}, &parts }));
+}
+
+test "parseGlyph loads a glyph with as many parts as the limit" {
+    const parts = [_]u8{0} ** max_glyph_parts;
+    var shape = try parseLastGlyph(&.{ &.{}, &parts });
+    defer shape.deinit();
+    try std.testing.expectEqual(@as(usize, max_glyph_parts), shape.contours.len);
+}
+
+test "parseGlyph loads a glyph built from other built glyphs" {
+    var shape = try parseLastGlyph(&.{ &.{}, &.{ 0, 0 }, &.{ 1, 0, 1 } });
+    defer shape.deinit();
+    try std.testing.expectEqual(@as(usize, 5), shape.contours.len);
+}
