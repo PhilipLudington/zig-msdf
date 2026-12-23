@@ -164,6 +164,9 @@ fn parseSimpleGlyph(allocator: std.mem.Allocator, glyph_data: []const u8, num_co
     var offset: usize = HEADER_SIZE;
     for (0..num_contours) |i| {
         end_points[i] = try readU16Big(glyph_data, offset);
+        // Each contour ends after the one before it. The point count below comes
+        // from the last endpoint, so this also keeps every endpoint inside the points.
+        if (i > 0 and end_points[i] <= end_points[i - 1]) return ParseError.InvalidFontData;
         offset += 2;
     }
 

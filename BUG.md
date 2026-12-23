@@ -99,9 +99,9 @@
 
 ---
 
-## [ ] Bug ZM-VBBC: Outline end points in the wrong order read outside the point list
+## [x] Bug ZM-VBBC: Outline end points in the wrong order read outside the point list
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 93087807 (gaps 3, Philip 0)
 
@@ -126,6 +126,10 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. The ReleaseFast read is from reading the code, not run. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseSimpleGlyph` (`src/truetype/glyf.zig:169`) returns `InvalidFontData` when an end point is not larger than the one before it. The point list is sized from the final end point, so every accepted end point is inside it.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses an outline end point above the final one", "parseGlyph refuses an outline end point below the one before it", "parseGlyph refuses two equal outline end points" and "parseGlyph loads outlines whose end points each rise by one"
 
 ---
 
