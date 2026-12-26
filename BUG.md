@@ -217,3 +217,25 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the build of Bug ZM-VBBC, 2026-12-23; reproduced with a probe. Older than that branch.
+
+---
+
+## [ ] Bug ZM-TZBU: `zig build test` skips the font reading unit tests
+
+**Status:** Open
+
+**System:** test build steps — `build.zig` `lib_tests`, `src/msdf.zig`
+
+**Description:** `CLAUDE.md` says `zig build test` runs all tests. It never runs the 62 unit tests inside `src/truetype/` and `src/cff/`, so a change that breaks one of them still passes. `lib_tests` starts from `src/msdf.zig`, and no test there refers to those files. The unit tests in `src/generator/` do run.
+
+**Steps to reproduce:**
+1. Run `zig test --dep zig_compat -Mroot=src/msdf.zig -Mzig_compat=src/zig_compat.zig`, which is what `lib_tests` runs.
+2. Look for a test whose name starts with `truetype` or `cff`.
+
+**Expected:** The unit tests in `src/truetype/` and `src/cff/` are listed and pass.
+
+**Actual:** 80 tests run, all from `src/generator/` and `src/msdf.zig`. The missing ones pass when run from a test file that imports them (Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the build of Bug ZM-HZWT, 2026-12-25. Older than that branch.
