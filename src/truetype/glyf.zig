@@ -84,6 +84,12 @@ const max_glyph_parts: u16 = 256;
 /// nesting found in installed fonts is 4 levels.
 const max_part_levels: u8 = 16;
 
+/// The most outline points one glyph may have, counted over all its parts. Without
+/// a limit, a font of 2 KB can name one huge glyph 256 times and use over 1 GB of
+/// memory. A glyph without parts can never have more than this, because its last
+/// end point is a 16-bit number. The largest count found in installed fonts is 5,522.
+const max_glyph_points: u32 = 65536;
+
 /// Get the offset and length of a glyph in the glyf table.
 /// Uses the loca table to find the glyph data location.
 pub fn getGlyphOffset(
@@ -127,7 +133,8 @@ pub fn getGlyphOffset(
 /// Parse a glyph and return its outline as a Shape.
 /// Handles both simple and compound glyphs. Returns `InvalidFontData` for a
 /// compound glyph built from more than 256 parts, counting the parts of its parts,
-/// or with parts nested more than 16 levels deep.
+/// or with parts nested more than 16 levels deep, or with more than 65,536 outline
+/// points in all its parts together.
 pub fn parseGlyph(
     allocator: std.mem.Allocator,
     data: []const u8,
@@ -138,12 +145,14 @@ pub fn parseGlyph(
     use_long_loca: bool,
 ) ParseError!Shape {
     var parts_left = max_glyph_parts;
-    return parseGlyphPart(allocator, data, loca_offset, glyf_offset, glyph_index, num_glyphs, use_long_loca, &parts_left, max_part_levels);
+    var points_left = max_glyph_points;
+    return parseGlyphPart(allocator, data, loca_offset, glyf_offset, glyph_index, num_glyphs, use_long_loca, &parts_left, &points_left, max_part_levels);
 }
 
 /// Parse a glyph, or one part of a compound glyph. `parts_left` is how many more
-/// parts the whole glyph may read, shared by every level. `levels_left` is how many
-/// more levels of parts may be nested below this glyph.
+/// parts the whole glyph may read, and `points_left` how many more outline points.
+/// Both are shared by every level. `levels_left` is how many more levels of parts may
+/// be nested below this glyph.
 fn parseGlyphPart(
     allocator: std.mem.Allocator,
     data: []const u8,
@@ -153,6 +162,7 @@ fn parseGlyphPart(
     num_glyphs: u16,
     use_long_loca: bool,
     parts_left: *u16,
+    points_left: *u32,
     levels_left: u8,
 ) ParseError!Shape {
     const glyph_loc = try getGlyphOffset(data, loca_offset, glyf_offset, glyph_index, num_glyphs, use_long_loca);
@@ -167,15 +177,16 @@ fn parseGlyphPart(
 
     if (number_of_contours >= 0) {
         // Simple glyph
-        return parseSimpleGlyph(allocator, glyph_data, @intCast(number_of_contours));
+        return parseSimpleGlyph(allocator, glyph_data, @intCast(number_of_contours), points_left);
     } else {
         // Compound glyph (numberOfContours == -1)
-        return parseCompoundGlyph(allocator, data, glyph_data, loca_offset, glyf_offset, num_glyphs, use_long_loca, parts_left, levels_left);
+        return parseCompoundGlyph(allocator, data, glyph_data, loca_offset, glyf_offset, num_glyphs, use_long_loca, parts_left, points_left, levels_left);
     }
 }
 
-/// Parse a simple glyph (one with direct point data).
-fn parseSimpleGlyph(allocator: std.mem.Allocator, glyph_data: []const u8, num_contours: u16) ParseError!Shape {
+/// Parse a simple glyph (one with direct point data). Takes its points from
+/// `points_left`, and refuses the glyph before reading them if too few are left.
+fn parseSimpleGlyph(allocator: std.mem.Allocator, glyph_data: []const u8, num_contours: u16, points_left: *u32) ParseError!Shape {
     if (num_contours == 0) {
         return Shape.init(allocator);
     }
@@ -201,10 +212,11 @@ fn parseSimpleGlyph(allocator: std.mem.Allocator, glyph_data: []const u8, num_co
     }
 
     // Total number of points is one more than the last endpoint
-    const num_points: usize = @as(usize, end_points[num_contours - 1]) + 1;
+    const num_points = @as(u32, end_points[num_contours - 1]) + 1;
 
-    // Validate num_points is reasonable (prevent excessive allocation)
-    if (num_points > 65536) return ParseError.InvalidFontData;
+    // Every buffer below is sized by the point count, so check it first
+    if (num_points > points_left.*) return ParseError.InvalidFontData;
+    points_left.* -= num_points;
 
     // Read instruction length and skip instructions
     const instruction_length = try readU16Big(glyph_data, offset);
@@ -502,6 +514,7 @@ fn parseCompoundGlyph(
     num_glyphs: u16,
     use_long_loca: bool,
     parts_left: *u16,
+    points_left: *u32,
     levels_left: u8,
 ) ParseError!Shape {
     // Validate minimum size for header + at least one component (flags + glyph index)
@@ -591,6 +604,7 @@ fn parseCompoundGlyph(
             num_glyphs,
             use_long_loca,
             parts_left,
+            points_left,
             levels_left - 1,
         );
         defer component_shape.deinit();
@@ -823,7 +837,8 @@ test "parseSimpleGlyph - empty glyph" {
     glyph_data[0] = 0x00;
     glyph_data[1] = 0x00;
 
-    var shape = try parseSimpleGlyph(allocator, &glyph_data, 0);
+    var points_left = max_glyph_points;
+    var shape = try parseSimpleGlyph(allocator, &glyph_data, 0, &points_left);
     defer shape.deinit();
 
     try std.testing.expect(shape.isEmpty());

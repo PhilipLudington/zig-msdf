@@ -242,9 +242,9 @@
 
 ---
 
-## [ ] Bug ZM-TJ4K: A tiny crafted font makes one glyph use 1.3 GB of memory
+## [x] Bug ZM-TJ4K: A tiny crafted font makes one glyph use 1.3 GB of memory
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-25 9052c72f (gaps 4, Philip 0)
 
@@ -273,3 +273,7 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-hzwt-compound-glyph-limits, 2026-12-25 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseSimpleGlyph` (`src/truetype/glyf.zig:218`) returns `InvalidFontData` when a part has more points than the glyph has left, before it sizes any buffer by them. `parseGlyph` starts the count at 65,536, and every level of parts shares it.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses a tiny font that names a huge glyph 256 times", "parseGlyph uses no more memory to refuse 256 huge parts than to refuse two", "parseGlyph refuses parts with one point more in all than the limit" and "parseGlyph counts points at every level of parts"; "parseGlyph loads parts with as many points in all as the limit" and "parseGlyph loads a glyph without parts that has the most points it can" for what must still load
