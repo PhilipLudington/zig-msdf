@@ -74,6 +74,16 @@ const ComponentFlags = struct {
     pub const USE_MY_METRICS: u16 = 0x0200;
 };
 
+/// The most parts one glyph may be built from, counted at every level. Without a
+/// limit, a glyph that includes itself never ends, and a small malformed font can
+/// ask for billions of parts. The largest count found in installed fonts is 52.
+const max_glyph_parts: u16 = 256;
+
+/// The most levels of parts inside parts. Each level uses stack space, so this
+/// keeps a malformed font from overflowing a thread's small stack. The deepest
+/// nesting found in installed fonts is 4 levels.
+const max_part_levels: u8 = 16;
+
 /// Get the offset and length of a glyph in the glyf table.
 /// Uses the loca table to find the glyph data location.
 pub fn getGlyphOffset(
@@ -115,7 +125,9 @@ pub fn getGlyphOffset(
 }
 
 /// Parse a glyph and return its outline as a Shape.
-/// Handles both simple and compound glyphs.
+/// Handles both simple and compound glyphs. Returns `InvalidFontData` for a
+/// compound glyph built from more than 256 parts, counting the parts of its parts,
+/// or with parts nested more than 16 levels deep.
 pub fn parseGlyph(
     allocator: std.mem.Allocator,
     data: []const u8,
@@ -124,6 +136,24 @@ pub fn parseGlyph(
     glyph_index: u16,
     num_glyphs: u16,
     use_long_loca: bool,
+) ParseError!Shape {
+    var parts_left = max_glyph_parts;
+    return parseGlyphPart(allocator, data, loca_offset, glyf_offset, glyph_index, num_glyphs, use_long_loca, &parts_left, max_part_levels);
+}
+
+/// Parse a glyph, or one part of a compound glyph. `parts_left` is how many more
+/// parts the whole glyph may read, shared by every level. `levels_left` is how many
+/// more levels of parts may be nested below this glyph.
+fn parseGlyphPart(
+    allocator: std.mem.Allocator,
+    data: []const u8,
+    loca_offset: usize,
+    glyf_offset: usize,
+    glyph_index: u16,
+    num_glyphs: u16,
+    use_long_loca: bool,
+    parts_left: *u16,
+    levels_left: u8,
 ) ParseError!Shape {
     const glyph_loc = try getGlyphOffset(data, loca_offset, glyf_offset, glyph_index, num_glyphs, use_long_loca);
 
@@ -140,7 +170,7 @@ pub fn parseGlyph(
         return parseSimpleGlyph(allocator, glyph_data, @intCast(number_of_contours));
     } else {
         // Compound glyph (numberOfContours == -1)
-        return parseCompoundGlyph(allocator, data, glyph_data, loca_offset, glyf_offset, num_glyphs, use_long_loca);
+        return parseCompoundGlyph(allocator, data, glyph_data, loca_offset, glyf_offset, num_glyphs, use_long_loca, parts_left, levels_left);
     }
 }
 
@@ -471,6 +501,8 @@ fn parseCompoundGlyph(
     glyf_offset: usize,
     num_glyphs: u16,
     use_long_loca: bool,
+    parts_left: *u16,
+    levels_left: u8,
 ) ParseError!Shape {
     // Validate minimum size for header + at least one component (flags + glyph index)
     if (glyph_data.len < 14) return ParseError.OutOfBounds;
@@ -548,7 +580,9 @@ fn parseCompoundGlyph(
         // as it's rarely used and requires access to the parent glyph's points
 
         // Parse the component glyph
-        var component_shape = try parseGlyph(
+        if (parts_left.* == 0 or levels_left == 0) return ParseError.InvalidFontData;
+        parts_left.* -= 1;
+        var component_shape = try parseGlyphPart(
             allocator,
             data,
             loca_offset,
@@ -556,6 +590,8 @@ fn parseCompoundGlyph(
             glyph_index,
             num_glyphs,
             use_long_loca,
+            parts_left,
+            levels_left - 1,
         );
         defer component_shape.deinit();
 

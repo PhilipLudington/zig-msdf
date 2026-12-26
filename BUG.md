@@ -77,25 +77,45 @@
 
 ---
 
-## [ ] Bug ZM-HZWT: A glyph that includes itself crashes the program
+## [x] Bug ZM-HZWT: A glyph that includes itself crashes the program
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 f7400db6 (gaps 5, Philip 0)
 
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
-**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:548`), with no limit on how deep that goes. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out.
+**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` reads each part by calling `parseGlyph` again (`src/truetype/glyf.zig:551`), with no limit on how deep that goes or on how many parts are read in all. In a malformed font, a glyph that names itself as a part, directly or through another glyph, recurses until the stack runs out. A chain of glyphs that each name the one before twice doubles the work at every step, and the call hangs.
 
 **Steps to reproduce:**
 1. Set `data` to the 20 bytes `{ 0, 0, 0, 8, 0xFF, 0xFF } ++ { 0 } ** 14`: a glyph 0 whose only part is glyph 0.
 2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+3. For the doubling chain, set `data` to 964 bytes. Bytes 0 to 83 are 42 big-endian 16-bit numbers: the first is 0, and number k + 1 is 11 × k for k = 0 to 40. From byte 84, write glyphs k = 1 to 40, 22 bytes each: `FF FF`, eight zero bytes, `00 22 00 (k-1) 00 00`, `00 02 00 (k-1) 00 00`. Glyph 0 is empty.
+4. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 84, 40, 41, false)`.
 
-**Expected:** The call returns an error. A compound glyph with a valid set of parts still loads.
+**Expected:** Both calls return an error, the second one promptly. A compound glyph with a valid set of parts still loads.
 
-**Actual:** Segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build).
+**Actual:** The first call: segmentation fault, with `parseGlyph` and `parseCompoundGlyph` calling each other (Zig 0.16.0, debug build). The second call does not return in practical time: the work doubles with every glyph in the chain. Asking for glyph 20 took 11 ms and glyph 22 took 45 ms (Zig 0.16.0, ReleaseFast), so glyph 40 would take hours.
+
+**Scope:** the fix covers both a glyph that includes itself and the doubling chain, by also limiting the total number of parts a glyph may have (Philip, 2026-12-23, `docs/decisions/2026-12-23-limit-compound-glyph-parts.md`). A check for self-inclusion alone, or a depth limit alone, does not stop a few levels with many parts each.
+
+**What counts:** every part read at every level, so a glyph used twice counts twice and an empty part counts (rule: this entry § Description, "how many parts are read in all", and the chain above, which has only 41 distinct glyphs and an empty base).
+
+**Limit:** 256 parts for one glyph; part 257 is refused (builder's choice, which the decision record leaves open). The largest total in 917,195 compound glyphs in the fonts on this Mac is 52, and the deepest nesting is 4 levels (scanned 2026-12-23). A limit taken from the font's own `maxp` table was not used, since a crafted font can misstate it.
+
+**Size of each part:** not limited here; the fix limits the number of parts only (rule: `docs/decisions/2026-12-23-limit-compound-glyph-parts.md` § What we decided, and why).
+
+**Error returned:** `InvalidFontData`, as for out-of-order end points in the same file (builder's choice).
+
+**Nesting limit:** parts may be nested 16 levels deep; level 17 is refused with the same error (builder's choice, 2026-12-25; it replaces "one check, not two"). The total alone does not end the crash on a small stack: with it, a glyph that includes itself still recurses 256 levels, which overflowed a 768 KB stack in a debug build and a 128 KB stack in ReleaseSafe and ReleaseFast (Zig 0.16.0, aarch64 macOS). macOS gives a thread 512 KB by default. There is still no separate check for self-inclusion.
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseCompoundGlyph` (`src/truetype/glyf.zig:496`) returns `InvalidFontData` before it reads part 257 of one glyph, counted at every level, or a part nested 17 levels deep. `parseGlyph` starts both counts, and `parseGlyphPart` carries them down.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses a glyph that includes itself", "… includes itself through another glyph", "… includes itself on a small thread stack", "parseGlyph refuses a chain of glyphs that doubles past the part limit", "parseGlyph refuses a glyph with one part more than the limit" and "parseGlyph refuses parts nested one level deeper than the limit"; "parseGlyph loads a glyph with as many parts as the limit", "parseGlyph loads parts nested as deep as the limit" and "parseGlyph loads a glyph built from other built glyphs" for what must still load
 
 ---
 
@@ -197,3 +217,25 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the build of Bug ZM-VBBC, 2026-12-23; reproduced with a probe. Older than that branch.
+
+---
+
+## [ ] Bug ZM-TZBU: `zig build test` skips the font reading unit tests
+
+**Status:** Open
+
+**System:** test build steps — `build.zig` `lib_tests`, `src/msdf.zig`
+
+**Description:** `CLAUDE.md` says `zig build test` runs all tests. It never runs the 62 unit tests inside `src/truetype/` and `src/cff/`, so a change that breaks one of them still passes. `lib_tests` starts from `src/msdf.zig`, and no test there refers to those files. The unit tests in `src/generator/` do run.
+
+**Steps to reproduce:**
+1. Run `zig test --dep zig_compat -Mroot=src/msdf.zig -Mzig_compat=src/zig_compat.zig`, which is what `lib_tests` runs.
+2. Look for a test whose name starts with `truetype` or `cff`.
+
+**Expected:** The unit tests in `src/truetype/` and `src/cff/` are listed and pass.
+
+**Actual:** 80 tests run, all from `src/generator/` and `src/msdf.zig`. The missing ones pass when run from a test file that imports them (Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the build of Bug ZM-HZWT, 2026-12-25. Older than that branch.
