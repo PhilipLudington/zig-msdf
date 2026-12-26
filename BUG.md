@@ -246,6 +246,8 @@
 
 **Status:** Open
 
+**Reviewed:** 2026-12-25 9052c72f (gaps 4, Philip 0)
+
 **System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
 
 **Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` allows 256 parts for one glyph, but nothing limits how many outline points those parts add up to. A simple glyph may have 65,536 points, and repeated flags store them in about 500 bytes. In a crafted font, a glyph that names such a glyph 256 times loads 16,777,216 edges.
@@ -259,6 +261,14 @@
 **Actual:** The call succeeds with 16,777,216 edges, and the returned shape holds 1,342,185,472 bytes (Zig 0.16.0, ReleaseFast).
 
 **Scope:** the fix limits a glyph's total outline points, counted over all its parts, set well above what real fonts use. A font over the limit gets an error (Philip, 2026-12-25, `docs/decisions/2026-12-25-limit-glyph-outline-points.md`). The value is the builder's choice, from a scan of real fonts.
+
+**Limit:** 65,536 points for one glyph; a part that would take the total past it is refused before its points are read (builder's choice, which the decision record leaves open). The largest total in the 3,639,187 glyphs of 1,908 TrueType font files on this Mac is 5,522 points for a glyph without parts and 4,970 for one built from parts (scanned 2026-12-25).
+
+**A glyph without parts:** the same limit applies and never refuses one, since its last end point is a 16-bit number and so it has at most 65,536 points (code: `src/truetype/glyf.zig` `parseSimpleGlyph`).
+
+**Error returned:** `InvalidFontData`, as for the limits on parts and nesting (builder's choice).
+
+**CFF glyphs:** not covered; the same growth in `.otf` fonts comes from different code and is its own entry (rule: this entry § System).
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
