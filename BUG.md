@@ -300,3 +300,26 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the plan review of Bug ZM-TJ4K, 2026-12-25; reproduced with a probe. Older than that branch.
+
+---
+
+## [ ] Bug ZM-SD6U: An outline made only of curve control points closes with the wrong curve
+
+**Status:** Open
+
+**System:** TrueType outline building — `src/truetype/glyf.zig` `buildContour`
+
+**Description:** A TrueType outline may have only off-curve points, which are the control points of its curves. The points on the outline are then the midpoints between them. `buildContour` starts such an outline at the midpoint of points 0 and 1, so its last curve should use point 0 as its control point. The closing step uses the last point instead (`src/truetype/glyf.zig:488`), which the curve before it has already used. The glyph loads with a wrong shape and no error.
+
+**Steps to reproduce:**
+1. Set `data` to the 38 bytes `{ 0, 0, 0, 17, 0, 1 } ++ { 0 } ** 8 ++ { 0, 3, 0, 0, 0, 0, 0, 0 } ++ { 0, 100, 0xFF, 0x9C, 0xFF, 0x9C, 0, 100 } ++ { 0, 0, 0, 100, 0xFF, 0x9C, 0xFF, 0x9C }`: one outline of four off-curve points, (100, 0), (0, 100), (-100, 0) and (0, -100).
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+3. Look at the fourth edge of the outline.
+
+**Expected:** A curve from (50, -50) to (50, 50) with control point (100, 0).
+
+**Actual:** A curve from (50, -50) to (50, 50) with control point (0, -100), the same control point as the third edge (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-tj4k-glyph-point-limit, 2026-12-25 — code-reviewer; reproduced with a probe. Older than that branch.
