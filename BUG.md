@@ -77,9 +77,9 @@
 
 ---
 
-## [ ] Bug ZM-HZWT: A glyph that includes itself crashes the program
+## [x] Bug ZM-HZWT: A glyph that includes itself crashes the program
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 f7400db6 (gaps 5, Philip 0)
 
@@ -112,6 +112,10 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-zm-3ddj-zig-0-16, 2026-12-23 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseCompoundGlyph` (`src/truetype/glyf.zig:496`) returns `InvalidFontData` before it reads part 257 of one glyph, counted at every level, or a part nested 17 levels deep. `parseGlyph` starts both counts, and `parseGlyphPart` carries them down.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses a glyph that includes itself", "… includes itself through another glyph", "… includes itself on a small thread stack", "parseGlyph refuses a chain of glyphs that doubles past the part limit", "parseGlyph refuses a glyph with one part more than the limit" and "parseGlyph refuses parts nested one level deeper than the limit"; "parseGlyph loads a glyph with as many parts as the limit", "parseGlyph loads parts nested as deep as the limit" and "parseGlyph loads a glyph built from other built glyphs" for what must still load
 
 ---
 
