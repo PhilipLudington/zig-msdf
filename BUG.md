@@ -239,3 +239,27 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the build of Bug ZM-HZWT, 2026-12-25. Older than that branch.
+
+---
+
+## [ ] Bug ZM-TJ4K: A tiny crafted font makes one glyph use 1.3 GB of memory
+
+**Status:** Open
+
+**System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
+
+**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` allows 256 parts for one glyph, but nothing limits how many outline points those parts add up to. A simple glyph may have 65,536 points, and repeated flags store them in about 500 bytes. In a crafted font, a glyph that names such a glyph 256 times loads 16,777,216 edges.
+
+**Steps to reproduce:**
+1. Set `data` to 2,078 zero bytes, then write these big-endian 16-bit numbers and bytes. Glyph offsets: 263 at byte 2 and 1036 at byte 4. Glyph 0, from byte 6: 1 at byte 6, `0xFFFF` at byte 16, and the byte pair `39 FF` 256 times from byte 20. Glyph 1, from byte 532: `0xFFFF` at byte 532, then 256 parts of 6 bytes each from byte 542, each starting with `0x0022`, the last with `0x0002`.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 6, 1, 2, false)`.
+
+**Expected:** The call returns an error without using memory in proportion to all 256 parts. Glyphs in real fonts still load.
+
+**Actual:** The call succeeds with 16,777,216 edges, and the returned shape holds 1,342,185,472 bytes (Zig 0.16.0, ReleaseFast).
+
+**Scope:** the fix limits a glyph's total outline points, counted over all its parts, set well above what real fonts use. A font over the limit gets an error (Philip, 2026-12-25, `docs/decisions/2026-12-25-limit-glyph-outline-points.md`). The value is the builder's choice, from a scan of real fonts.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-hzwt-compound-glyph-limits, 2026-12-25 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
