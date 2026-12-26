@@ -277,3 +277,26 @@
 **Fix:** `parseSimpleGlyph` (`src/truetype/glyf.zig:218`) returns `InvalidFontData` when a part has more points than the glyph has left, before it sizes any buffer by them. `parseGlyph` starts the count at 65,536, and every level of parts shares it.
 
 **Test:** `tests/integration_test.zig`, "parseGlyph refuses a tiny font that names a huge glyph 256 times", "parseGlyph uses no more memory to refuse 256 huge parts than to refuse two", "parseGlyph refuses parts with one point more in all than the limit" and "parseGlyph counts points at every level of parts"; "parseGlyph loads parts with as many points in all as the limit" and "parseGlyph loads a glyph without parts that has the most points it can" for what must still load
+
+---
+
+## [ ] Bug ZM-QAAJ: A tiny crafted CFF glyph uses 1.3 GB of memory
+
+**Status:** Open
+
+**System:** CFF glyph reading — `src/cff/charstring.zig` `Interpreter.execute`, `executeOperator`, `lineTo`, `curveTo`
+
+**Description:** A CFF glyph (the kind in `.otf` fonts) is a small drawing program that can call shared subroutines. The interpreter allows calls 10 levels deep, but nothing limits how many calls or edges one glyph makes in all. Three subroutines that each repeat their work 64 times turn 591 bytes into 16,777,217 edges. More levels multiply that further, so the call can also run for hours. Bug ZM-TJ4K is the same problem in TrueType glyphs, in different code.
+
+**Steps to reproduce:**
+1. Build a subroutine index in `subrs` (459 bytes): `00 03 02`, then the big-endian 16-bit offsets 1, 129, 257 and 449, then the three subroutines. The first is the byte pair `21 0A` 64 times (call the second), the second is `22 0A` 64 times (call the third), and the third is `8C 8C 05` 64 times (draw a line).
+2. Set `program` to `8B 8B 15`, then `20 0A` 64 times (call the first), then `0E`.
+3. In a test file in `src/`, make an `Interpreter` from `cff/charstring.zig` and call `interpret(&program, null, try Index.parse(&subrs, 0), 0, 0)`.
+
+**Expected:** The call returns an error without using memory in proportion to all the calls. Glyphs in real fonts still load.
+
+**Actual:** The call succeeds with 16,777,217 edges, and 1,342,177,392 bytes are in use when it returns (Zig 0.16.0, ReleaseFast).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the plan review of Bug ZM-TJ4K, 2026-12-25; reproduced with a probe. Older than that branch.
