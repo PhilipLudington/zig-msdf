@@ -53,16 +53,20 @@ test "build shape with quadratic curve" {
     // Create a contour with a quadratic curve (like an arch)
     var edges = try allocator.alloc(EdgeSegment, 3);
     edges[0] = EdgeSegment{ .linear = LinearSegment.init(Vec2.init(0, 0), Vec2.init(100, 0)) };
-    edges[1] = EdgeSegment{ .quadratic = QuadraticSegment.init(
-        Vec2.init(100, 0),
-        Vec2.init(100, 100), // control point
-        Vec2.init(50, 100),
-    ) };
-    edges[2] = EdgeSegment{ .quadratic = QuadraticSegment.init(
-        Vec2.init(50, 100),
-        Vec2.init(0, 100), // control point
-        Vec2.init(0, 0),
-    ) };
+    edges[1] = EdgeSegment{
+        .quadratic = QuadraticSegment.init(
+            Vec2.init(100, 0),
+            Vec2.init(100, 100), // control point
+            Vec2.init(50, 100),
+        ),
+    };
+    edges[2] = EdgeSegment{
+        .quadratic = QuadraticSegment.init(
+            Vec2.init(50, 100),
+            Vec2.init(0, 100), // control point
+            Vec2.init(0, 0),
+        ),
+    };
 
     var contours = try allocator.alloc(Contour, 1);
     contours[0] = Contour.fromEdges(allocator, edges);
@@ -405,40 +409,74 @@ test "parseGlyph loads outlines whose end points each rise by one" {
     try std.testing.expectEqual(@as(usize, 3), shape.contours.len);
 }
 
+/// A glyph in a made-up font.
+const TestGlyph = union(enum) {
+    /// One outline of this many points, every one on-curve at (0, 0).
+    points: u32,
+    /// A glyph built from the glyphs with these indexes.
+    parts: []const u8,
+};
+
+/// Parse the last of `glyphs` from a font made of them. Caller owns the
+/// returned shape.
+fn parseLastTestGlyph(allocator: std.mem.Allocator, glyphs: []const TestGlyph) !Shape {
+    const args_are_xy_values = 0x02;
+    const more_components = 0x20;
+    // On-curve, same position as the point before, and a repeat count follows.
+    const repeated_point = 0x39;
+    const max_points_per_flag = 256;
+
+    // The font itself does not count towards what `allocator` measures.
+    const font_allocator = std.testing.allocator;
+    var loca: std.ArrayListUnmanaged(u8) = .empty;
+    defer loca.deinit(font_allocator);
+    var glyf: std.ArrayListUnmanaged(u8) = .empty;
+    defer glyf.deinit(font_allocator);
+
+    // Short loca table: where each glyph starts, divided by two, then the end.
+    try loca.appendSlice(font_allocator, &.{ 0, 0 });
+    for (glyphs) |glyph| {
+        switch (glyph) {
+            .points => |num_points| {
+                const end_point: u16 = @intCast(num_points - 1);
+                try glyf.appendSlice(font_allocator, &([_]u8{ 0, 1 } ++ [_]u8{0} ** 8));
+                try glyf.appendSlice(font_allocator, &.{ @intCast(end_point >> 8), @truncate(end_point), 0, 0 });
+                var points_left = num_points;
+                while (points_left > 0) {
+                    const count = @min(points_left, max_points_per_flag);
+                    try glyf.appendSlice(font_allocator, &.{ repeated_point, @intCast(count - 1) });
+                    points_left -= count;
+                }
+            },
+            .parts => |parts| {
+                try glyf.appendSlice(font_allocator, &([_]u8{ 0xFF, 0xFF } ++ [_]u8{0} ** 8));
+                for (parts, 1..) |part, count| {
+                    const flags: u8 = if (count < parts.len) args_are_xy_values | more_components else args_are_xy_values;
+                    try glyf.appendSlice(font_allocator, &.{ 0, flags, 0, part, 0, 0 });
+                }
+            },
+        }
+        const end: u16 = @intCast(glyf.items.len / 2);
+        try loca.appendSlice(font_allocator, &.{ @intCast(end >> 8), @truncate(end) });
+    }
+
+    const glyf_offset = loca.items.len;
+    try loca.appendSlice(font_allocator, glyf.items);
+    const num_glyphs: u16 = @intCast(glyphs.len);
+    return msdf.glyf.parseGlyph(allocator, loca.items, 0, glyf_offset, num_glyphs - 1, num_glyphs, false);
+}
+
 /// Parse the last of `glyph_parts` from a font made of these glyphs. Each entry
 /// lists the glyphs that one is built from, and an empty entry is a glyph with
 /// one outline of one point. Caller owns the returned shape.
 fn parseLastGlyph(glyph_parts: []const []const u8) !Shape {
     const allocator = std.testing.allocator;
-    const args_are_xy_values = 0x02;
-    const more_components = 0x20;
-    const one_point_glyph = [_]u8{ 0, 1 } ++ [_]u8{0} ** 12 ++ [_]u8{ 0x31, 0 };
-
-    var loca: std.ArrayListUnmanaged(u8) = .empty;
-    defer loca.deinit(allocator);
-    var glyf: std.ArrayListUnmanaged(u8) = .empty;
-    defer glyf.deinit(allocator);
-
-    // Short loca table: where each glyph starts, divided by two, then the end.
-    try loca.appendSlice(allocator, &.{ 0, 0 });
-    for (glyph_parts) |parts| {
-        if (parts.len == 0) {
-            try glyf.appendSlice(allocator, &one_point_glyph);
-        } else {
-            try glyf.appendSlice(allocator, &([_]u8{ 0xFF, 0xFF } ++ [_]u8{0} ** 8));
-        }
-        for (parts, 1..) |part, count| {
-            const flags: u8 = if (count < parts.len) args_are_xy_values | more_components else args_are_xy_values;
-            try glyf.appendSlice(allocator, &.{ 0, flags, 0, part, 0, 0 });
-        }
-        const end: u16 = @intCast(glyf.items.len / 2);
-        try loca.appendSlice(allocator, &.{ @intCast(end >> 8), @truncate(end) });
+    const glyphs = try allocator.alloc(TestGlyph, glyph_parts.len);
+    defer allocator.free(glyphs);
+    for (glyphs, glyph_parts) |*glyph, parts| {
+        glyph.* = if (parts.len == 0) .{ .points = 1 } else .{ .parts = parts };
     }
-
-    const glyf_offset = loca.items.len;
-    try loca.appendSlice(allocator, glyf.items);
-    const num_glyphs: u16 = @intCast(glyph_parts.len);
-    return msdf.glyf.parseGlyph(allocator, loca.items, 0, glyf_offset, num_glyphs - 1, num_glyphs, false);
+    return parseLastTestGlyph(allocator, glyphs);
 }
 
 /// The most parts one glyph may be built from, counted at every level.
@@ -528,4 +566,87 @@ test "parseGlyph refuses a glyph that includes itself on a small thread stack" {
     const thread = try std.Thread.spawn(.{ .stack_size = 512 * 1024 }, Worker.run, .{&result});
     thread.join();
     try std.testing.expectError(error.InvalidFontData, result);
+}
+
+/// The most outline points one glyph may have, counted over all its parts. It is
+/// also the most points a glyph without parts can have.
+const max_glyph_points = 65536;
+
+/// Expect `InvalidFontData`, freeing the shape if the glyph loads after all.
+fn expectRefused(result: anyerror!Shape) !void {
+    if (result) |loaded| {
+        var shape = loaded;
+        shape.deinit();
+        return error.TestExpectedError;
+    } else |err| {
+        try std.testing.expectEqual(error.InvalidFontData, err);
+    }
+}
+
+fn expectEdgeCount(expected: usize, shape: Shape) !void {
+    var edge_count: usize = 0;
+    for (shape.contours) |contour| edge_count += contour.edges.len;
+    try std.testing.expectEqual(expected, edge_count);
+}
+
+test "parseGlyph refuses a tiny font that names a huge glyph 256 times" {
+    // The 2,078 bytes of Bug ZM-TJ4K: glyph 0 has 65,536 points, stored as
+    // repeated flags, and glyph 1 is built from 256 copies of glyph 0.
+    var data = [_]u8{0} ** 2078;
+    const glyph_starts = [_]u16{ 0, 263, 1036 };
+    for (glyph_starts, 0..) |start, i| std.mem.writeInt(u16, data[i * 2 ..][0..2], start, .big);
+    data[7] = 1;
+    @memset(data[16..18], 0xFF);
+    for (0..256) |i| data[20 + i * 2 ..][0..2].* = .{ 0x39, 0xFF };
+    @memset(data[532..534], 0xFF);
+    for (0..256) |i| data[543 + i * 6] = if (i < 255) 0x22 else 0x02;
+
+    try expectRefused(msdf.glyf.parseGlyph(std.testing.allocator, &data, 0, 6, 1, 2, false));
+}
+
+test "parseGlyph uses no more memory to refuse 256 huge parts than to refuse two" {
+    const glyph: TestGlyph = .{ .points = max_glyph_points };
+
+    var two = std.testing.FailingAllocator.init(std.testing.allocator, .{});
+    try expectRefused(parseLastTestGlyph(two.allocator(), &.{ glyph, .{ .parts = &.{ 0, 0 } } }));
+
+    const parts = [_]u8{0} ** max_glyph_parts;
+    var many = std.testing.FailingAllocator.init(std.testing.allocator, .{});
+    try expectRefused(parseLastTestGlyph(many.allocator(), &.{ glyph, .{ .parts = &parts } }));
+
+    // Every byte ever asked for, including bytes freed since.
+    try std.testing.expectEqual(two.allocated_bytes, many.allocated_bytes);
+}
+
+test "parseGlyph refuses parts with one point more in all than the limit" {
+    try expectRefused(parseLastTestGlyph(std.testing.allocator, &.{
+        .{ .points = max_glyph_points - 1 },
+        .{ .points = 2 },
+        .{ .parts = &.{ 0, 1 } },
+    }));
+}
+
+test "parseGlyph loads parts with as many points in all as the limit" {
+    var shape = try parseLastTestGlyph(std.testing.allocator, &.{
+        .{ .points = max_glyph_points - 1 },
+        .{ .points = 1 },
+        .{ .parts = &.{ 0, 1 } },
+    });
+    defer shape.deinit();
+    try expectEdgeCount(max_glyph_points, shape);
+}
+
+test "parseGlyph loads a glyph without parts that has the most points it can" {
+    var shape = try parseLastTestGlyph(std.testing.allocator, &.{.{ .points = max_glyph_points }});
+    defer shape.deinit();
+    try expectEdgeCount(max_glyph_points, shape);
+}
+
+test "parseGlyph counts points at every level of parts" {
+    // Glyph 1 has 40,000 points through its part. Glyph 2 adds another 40,000.
+    try expectRefused(parseLastTestGlyph(std.testing.allocator, &.{
+        .{ .points = 40000 },
+        .{ .parts = &.{0} },
+        .{ .parts = &.{ 1, 0 } },
+    }));
 }

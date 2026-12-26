@@ -239,3 +239,87 @@
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the build of Bug ZM-HZWT, 2026-12-25. Older than that branch.
+
+---
+
+## [x] Bug ZM-TJ4K: A tiny crafted font makes one glyph use 1.3 GB of memory
+
+**Status:** Fixed
+
+**Reviewed:** 2026-12-25 9052c72f (gaps 4, Philip 0)
+
+**System:** TrueType glyph reading — `src/truetype/glyf.zig` `parseGlyph`, `parseSimpleGlyph`, `buildShape`, `parseCompoundGlyph`
+
+**Description:** A compound glyph is built from other glyphs. `parseCompoundGlyph` allows 256 parts for one glyph, but nothing limits how many outline points those parts add up to. A simple glyph may have 65,536 points, and repeated flags store them in about 500 bytes. In a crafted font, a glyph that names such a glyph 256 times loads 16,777,216 edges.
+
+**Steps to reproduce:**
+1. Set `data` to 2,078 zero bytes, then write these big-endian 16-bit numbers and bytes. Glyph offsets: 263 at byte 2 and 1036 at byte 4. Glyph 0, from byte 6: 1 at byte 6, `0xFFFF` at byte 16, and the byte pair `39 FF` 256 times from byte 20. Glyph 1, from byte 532: `0xFFFF` at byte 532, then 256 parts of 6 bytes each from byte 542, each starting with `0x0022`, the last with `0x0002`.
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 6, 1, 2, false)`.
+
+**Expected:** The call returns an error without using memory in proportion to all 256 parts. Glyphs in real fonts still load.
+
+**Actual:** The call succeeds with 16,777,216 edges, and the returned shape holds 1,342,185,472 bytes (Zig 0.16.0, ReleaseFast).
+
+**Scope:** the fix limits a glyph's total outline points, counted over all its parts, set well above what real fonts use. A font over the limit gets an error (Philip, 2026-12-25, `docs/decisions/2026-12-25-limit-glyph-outline-points.md`). The value is the builder's choice, from a scan of real fonts.
+
+**Limit:** 65,536 points for one glyph; a part that would take the total past it is refused before its points are read (builder's choice, which the decision record leaves open). The largest total in the 3,639,187 glyphs of 1,908 TrueType font files on this Mac is 5,522 points for a glyph without parts and 4,970 for one built from parts (scanned 2026-12-25).
+
+**A glyph without parts:** the same limit applies and never refuses one, since its last end point is a 16-bit number and so it has at most 65,536 points (code: `src/truetype/glyf.zig` `parseSimpleGlyph`).
+
+**Error returned:** `InvalidFontData`, as for the limits on parts and nesting (builder's choice).
+
+**CFF glyphs:** not covered; the same growth in `.otf` fonts comes from different code and is its own entry (rule: this entry § System).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-hzwt-compound-glyph-limits, 2026-12-25 — security-checker; reproduced with a probe. Older than that branch. Philip asked for it to be filed.
+
+**Fix:** `parseSimpleGlyph` (`src/truetype/glyf.zig:218`) returns `InvalidFontData` when a part has more points than the glyph has left, before it sizes any buffer by them. `parseGlyph` starts the count at 65,536, and every level of parts shares it.
+
+**Test:** `tests/integration_test.zig`, "parseGlyph refuses a tiny font that names a huge glyph 256 times", "parseGlyph uses no more memory to refuse 256 huge parts than to refuse two", "parseGlyph refuses parts with one point more in all than the limit" and "parseGlyph counts points at every level of parts"; "parseGlyph loads parts with as many points in all as the limit" and "parseGlyph loads a glyph without parts that has the most points it can" for what must still load
+
+---
+
+## [ ] Bug ZM-QAAJ: A tiny crafted CFF glyph uses 1.3 GB of memory
+
+**Status:** Open
+
+**System:** CFF glyph reading — `src/cff/charstring.zig` `Interpreter.execute`, `executeOperator`, `lineTo`, `curveTo`
+
+**Description:** A CFF glyph (the kind in `.otf` fonts) is a small drawing program that can call shared subroutines. The interpreter allows calls 10 levels deep, but nothing limits how many calls or edges one glyph makes in all. Three subroutines that each repeat their work 64 times turn 591 bytes into 16,777,217 edges. More levels multiply that further, so the call can also run for hours. Bug ZM-TJ4K is the same problem in TrueType glyphs, in different code.
+
+**Steps to reproduce:**
+1. Build a subroutine index in `subrs` (459 bytes): `00 03 02`, then the big-endian 16-bit offsets 1, 129, 257 and 449, then the three subroutines. The first is the byte pair `21 0A` 64 times (call the second), the second is `22 0A` 64 times (call the third), and the third is `8C 8C 05` 64 times (draw a line).
+2. Set `program` to `8B 8B 15`, then `20 0A` 64 times (call the first), then `0E`.
+3. In a test file in `src/`, make an `Interpreter` from `cff/charstring.zig` and call `interpret(&program, null, try Index.parse(&subrs, 0), 0, 0)`.
+
+**Expected:** The call returns an error without using memory in proportion to all the calls. Glyphs in real fonts still load.
+
+**Actual:** The call succeeds with 16,777,217 edges, and 1,342,177,392 bytes are in use when it returns (Zig 0.16.0, ReleaseFast).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the plan review of Bug ZM-TJ4K, 2026-12-25; reproduced with a probe. Older than that branch.
+
+---
+
+## [ ] Bug ZM-SD6U: An outline made only of curve control points closes with the wrong curve
+
+**Status:** Open
+
+**System:** TrueType outline building — `src/truetype/glyf.zig` `buildContour`
+
+**Description:** A TrueType outline may have only off-curve points, which are the control points of its curves. The points on the outline are then the midpoints between them. `buildContour` starts such an outline at the midpoint of points 0 and 1, so its last curve should use point 0 as its control point. The closing step uses the last point instead (`src/truetype/glyf.zig:488`), which the curve before it has already used. The glyph loads with a wrong shape and no error.
+
+**Steps to reproduce:**
+1. Set `data` to the 38 bytes `{ 0, 0, 0, 17, 0, 1 } ++ { 0 } ** 8 ++ { 0, 3, 0, 0, 0, 0, 0, 0 } ++ { 0, 100, 0xFF, 0x9C, 0xFF, 0x9C, 0, 100 } ++ { 0, 0, 0, 100, 0xFF, 0x9C, 0xFF, 0x9C }`: one outline of four off-curve points, (100, 0), (0, 100), (-100, 0) and (0, -100).
+2. Call `msdf.glyf.parseGlyph(allocator, &data, 0, 4, 0, 1, false)`.
+3. Look at the fourth edge of the outline.
+
+**Expected:** A curve from (50, -50) to (50, 50) with control point (100, 0).
+
+**Actual:** A curve from (50, -50) to (50, 50) with control point (0, -100), the same control point as the third edge (Zig 0.16.0, debug build).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-zm-tj4k-glyph-point-limit, 2026-12-25 — code-reviewer; reproduced with a probe. Older than that branch.
