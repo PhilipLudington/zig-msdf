@@ -107,7 +107,7 @@
 
 **Error returned:** `InvalidFontData`, as for out-of-order end points in the same file (builder's choice).
 
-**One check, not two:** the total alone ends both faults, since a glyph that includes itself also reaches it, so there is no separate check for self-inclusion or depth (builder's choice).
+**Nesting limit:** parts may be nested 16 levels deep; level 17 is refused with the same error (builder's choice, 2026-12-25; it replaces "one check, not two"). The total alone does not end the crash on a small stack: with it, a glyph that includes itself still recurses 256 levels, which overflowed a 768 KB stack in a debug build and a 128 KB stack in ReleaseSafe and ReleaseFast (Zig 0.16.0, aarch64 macOS). macOS gives a thread 512 KB by default. There is still no separate check for self-inclusion.
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 

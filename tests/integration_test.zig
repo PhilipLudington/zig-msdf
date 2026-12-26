@@ -486,3 +486,46 @@ test "parseGlyph loads a glyph built from other built glyphs" {
     defer shape.deinit();
     try std.testing.expectEqual(@as(usize, 5), shape.contours.len);
 }
+
+/// The most levels of parts inside parts that one glyph may have.
+const max_part_levels = 16;
+
+/// Parse a glyph whose one part has one part, and so on for `levels` levels.
+/// Caller owns the returned shape.
+fn parseNestedGlyph(comptime levels: u8) !Shape {
+    var indexes: [levels]u8 = undefined;
+    var glyph_parts: [levels + 1][]const u8 = undefined;
+    glyph_parts[0] = &.{};
+    for (0..levels) |i| {
+        indexes[i] = @intCast(i);
+        glyph_parts[i + 1] = indexes[i..][0..1];
+    }
+    return parseLastGlyph(&glyph_parts);
+}
+
+test "parseGlyph refuses parts nested one level deeper than the limit" {
+    try std.testing.expectError(error.InvalidFontData, parseNestedGlyph(max_part_levels + 1));
+}
+
+test "parseGlyph loads parts nested as deep as the limit" {
+    var shape = try parseNestedGlyph(max_part_levels);
+    defer shape.deinit();
+    try std.testing.expectEqual(@as(usize, 1), shape.contours.len);
+}
+
+test "parseGlyph refuses a glyph that includes itself on a small thread stack" {
+    const Worker = struct {
+        fn run(result: *anyerror!void) void {
+            var shape = parseLastGlyph(&.{&.{0}}) catch |err| {
+                result.* = err;
+                return;
+            };
+            shape.deinit();
+        }
+    };
+    var result: anyerror!void = {};
+    // 512 KB is what macOS gives a thread unless the program asks for more.
+    const thread = try std.Thread.spawn(.{ .stack_size = 512 * 1024 }, Worker.run, .{&result});
+    thread.join();
+    try std.testing.expectError(error.InvalidFontData, result);
+}
